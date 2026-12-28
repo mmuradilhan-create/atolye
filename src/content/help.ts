@@ -39,11 +39,11 @@ export const HELP: HelpGroup[] = [
           '*Fotoğraf çek* düğmesine bas, aletleri yerindeyken çek.',
           'Uygulama aletleri fotoğrafta arar. Eksik yoksa *Bıraktım* düğmesine bas.',
         ],
-        note: 'Bu fotoğraf aletin geçmişinde kalır. Alet sonradan bulunamazsa en son nereye konduğuna oradan bakılır.',
+        note: 'Bu fotoğraf saklanır. Alet sonradan bulunamazsa ekranını aç: en son kimin, ne zaman, nereye bıraktığı en üstte görünür. Fotoğrafa dokununca büyür.',
       },
       {
         title: 'İşim uzadı, süreyi nasıl uzatırım?',
-        lead: '*Bendekiler* ekranında alete dokun ve *Süreyi uzat* düğmesine bas. Yeni zamanı seç, alttaki *Süreyi uzat* düğmesiyle kaydet.',
+        lead: '*Bendekiler* ekranında alete dokun ve *Süreyi uzat* düğmesine bas. Yeni zamanı seç, alttaki *Süreyi uzat* düğmesiyle kaydet. Hazır zamanlar uymuyorsa *Başka bir zaman* seçeneğine bas.',
         note: 'Uzatmalar aletin geçmişinde görünür. Geciken aletler listede herkese kırmızı görünür.',
       },
       {
@@ -120,7 +120,7 @@ export const HELP: HelpGroup[] = [
       },
       {
         title: 'Alet kayboldu ya da bozuldu',
-        lead: '*Aletler* sekmesinde aleti aç, *Kayıp* ya da *Bozuk* düğmesine bas. İstersen kısa bir not yaz ve bildir. Alet üstündeyse düşer, sorumlu listesinde görür.',
+        lead: '*Aletler* sekmesinde aleti aç, *Kayıp bildir* ya da *Bozuk bildir* düğmesine bas. Nedenini seç, istersen not yaz ve bildir. Alet üstündeyse düşer, sorumlu listesinde görür.',
         note: 'Alet başkasının üstündeyse bu düğmeler çıkmaz. O kişi ya da sorumlu bildirir. Kayıp alet bulunursa sorumlu yeniden kullanıma açar.',
       },
       {

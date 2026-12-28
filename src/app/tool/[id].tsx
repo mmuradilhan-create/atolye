@@ -107,7 +107,7 @@ export default function Tool() {
   const problem = unit.status === 'lost' || unit.status === 'broken';
   const many = (types.find((t) => t.typeId === unit.typeId)?.units.length ?? 1) > 1;
   const report = (status: 'lost' | 'broken') =>
-    router.push({ pathname: '/tool/report', params: { id: unit.toolId, status } });
+    router.navigate({ pathname: '/tool/report', params: { id: unit.toolId, status } });
   const enlarge = (path: string, caption: string) => setPhoto({ path, caption });
 
   const picture = unit.photoPath;
@@ -160,9 +160,9 @@ export default function Tool() {
       {canAct && (
         <View style={styles.pair}>
           <Button kind="primary" style={{ flex: 1 }} label={mine ? 'Bırak' : 'Geri alındı'}
-            onPress={() => router.push({ pathname: '/return/photo', params: { loans: loan.loanId } })} />
+            onPress={() => router.navigate({ pathname: '/return', params: { loan: loan.loanId } })} />
           <Button kind="plain" label="Süreyi uzat" style={{ flex: 1 }}
-            onPress={() => router.push({ pathname: '/tool/extend', params: { id: unit.toolId } })} />
+            onPress={() => router.navigate({ pathname: '/tool/extend', params: { id: unit.toolId } })} />
         </View>
       )}
       {!problem && (!loan || canAct) && (
@@ -183,7 +183,7 @@ export default function Tool() {
       ))}
       {manager && (
         <Button kind="plain" icon="pencil-outline" label="Kaydı düzenle"
-          onPress={() => router.push({ pathname: '/manage/type', params: { id: unit.toolId } })} />
+          onPress={() => router.navigate({ pathname: '/manage/type', params: { id: unit.toolId } })} />
       )}
 
       <T v="heading" style={{ marginTop: space.s }}>Geçmiş</T>

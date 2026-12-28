@@ -135,7 +135,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (text: string
       <View style={styles.search}>
         <Icon name="magnify" tint={color.quiet} />
         <TextInput accessibilityLabel="Alet ara" placeholder="Alet veya kişi ara"
-          placeholderTextColor="#7D8A82" value={value} onChangeText={onChange} autoCorrect={false}
+          placeholderTextColor={color.hint} value={value} onChangeText={onChange} autoCorrect={false}
           returnKeyType="search" style={styles.input} />
         {value !== '' && (
           <Pressable accessibilityRole="button" accessibilityLabel="Aramayı temizle"
