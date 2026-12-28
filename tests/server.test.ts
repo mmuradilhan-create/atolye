@@ -476,15 +476,15 @@ test('bırakma kontrolü: görünmeyen alet söylenir, yine de bırakılırsa ge
       .eq('tool_id', (await units(ali, n))[0].tool_id).eq('kind', 'returned').order('id');
     return rows!.map((r) => r.note);
   };
-  assert.deepEqual(await note(yok), ['Bırakma fotoğrafında görünmüyordu']);
-  assert.deepEqual(await note(takim), ['Fotoğrafta eksik görünen: 10 mm lokma']);
-  assert.deepEqual(await note(pense), ['Bırakma fotoğrafında net görünmüyordu']);
+  assert.deepEqual(await note(yok), ['Fotoğrafta yok']);
+  assert.deepEqual(await note(takim), ['Takımda eksik: 10 mm lokma']);
+  assert.deepEqual(await note(pense), ['Fotoğrafta net değil']);
 
   // Eski sürüm uygulama iki parametreyle çağırır.
   await take(ali, [{ kind: 'existing', type_id: (await units(ali, yok))[0].type_id }]);
   assert.equal((await ali.db.rpc('return_tools',
     { p_loan_ids: [await loan(yok)], p_photo_path: await photo(ali) })).error, null);
-  assert.equal((await note(yok)).at(-1), 'Fotoğraf kontrol edilmeden bırakıldı');
+  assert.equal((await note(yok)).at(-1), 'Fotoğraf kontrol edilmedi');
 
   // İki kontrolden işine geleni gönderemez, sonuncusu geçerlidir.
   await take(ali, [{ kind: 'existing', type_id: (await units(ali, yok))[0].type_id }]);
@@ -496,7 +496,7 @@ test('bırakma kontrolü: görünmeyen alet söylenir, yine de bırakılırsa ge
   const iyi = await seen('yes');
   await seen('no');
   assert.equal((await back([son], iyi)).error, null);
-  assert.equal((await note(yok)).at(-1), 'Bırakma fotoğrafında görünmüyordu');
+  assert.equal((await note(yok)).at(-1), 'Fotoğrafta yok');
 });
 
 test('tanıma sınırı aynı anda gelen isteklerle aşılamaz', async () => {
