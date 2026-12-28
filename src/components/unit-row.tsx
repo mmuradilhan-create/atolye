@@ -17,19 +17,23 @@ export function LoanRow({ unit, showHolder = false }: { unit: LoanedUnit; showHo
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${name}, ${showHolder ? `${unit.holderName}, ` : ''}${left.text}`}
-      onPress={() => router.push({ pathname: '/tool/[id]', params: { id: unit.toolId } })}
+      accessibilityLabel={`${name}, ${showHolder ? `${unit.holderName}, ` : ''}${left.text}, dönüş ${when(unit.dueAt)}`}
+      onPress={() => router.navigate({ pathname: '/tool/[id]', params: { id: unit.toolId } })}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.8 }]}
     >
       <ToolPhoto path={unit.photoPath} category={unit.category} />
       <View style={{ flex: 1, gap: 2 }}>
         <T v="strong">{name}</T>
         {showHolder && <T v="small">{unit.holderName}</T>}
-        <T v="small" tint={URGENCY[left.urgency]}
-          style={left.urgency !== 'ok' && { fontWeight: '700' }}>
-          {left.text}
-          <T v="small" tint={color.quiet}>{`  ${when(unit.dueAt)}`}</T>
-        </T>
+        <View style={styles.due}>
+          <T v={left.urgency === 'ok' ? 'body' : 'strong'} tint={URGENCY[left.urgency]}>
+            {left.urgency !== 'ok' && (
+              <Icon name="clock-alert-outline" size={18} tint={URGENCY[left.urgency]} />
+            )}
+            {left.urgency === 'ok' ? left.text : ` ${left.text}`}
+          </T>
+          <T v="small" tint={color.quiet}>{when(unit.dueAt)}</T>
+        </View>
       </View>
       <Icon name="chevron-right" tint={color.quiet} />
     </Pressable>
@@ -41,4 +45,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: space.m, backgroundColor: color.surface,
     borderRadius: radius.m, padding: space.m, ...shadow,
   },
+  due: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.s },
 });
