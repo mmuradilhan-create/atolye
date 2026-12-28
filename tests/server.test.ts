@@ -115,6 +115,8 @@ before(async () => {
   const claudeUrl = `http://127.0.0.1:${(claude.address() as AddressInfo).port}`;
   functions = await Promise.all(Object.keys(PORTS).map((n) => serve(n, claudeUrl)));
 
+  // Önceki çalıştırmanın admini kalmasın; bu çalıştırmanın ilk sorumlusu admin olsun.
+  sql('update public.profiles set is_admin = false');
   // İlk sorumlu README'deki gibi doğrudan veritabanından davet edilir.
   sql(`insert into public.invites (email, full_name, role, code)
        values ('sorumlu-${run}@example.com', 'Sorumlu', 'manager', 'ILKKOD99')`);
@@ -429,7 +431,33 @@ test('ana fotoğraf en son çekilenden yenilenir, parça yoksa eskisi kalır', a
   assert.equal(await main(), son);
 });
 
-test('şifreyi yalnızca sorumlu sıfırlar; kapatılan hesap hiçbir şey göremez', async () => {
+test('hesap ve şifre yalnızca adminde; diğer sorumlu admine dokunamaz', async () => {
+  const admins = async () => (await boss.db.from('profiles').select('id').eq('is_admin', true)).data;
+  assert.deepEqual(await admins(), [{ id: boss.id }]); // İlk sorumlu kendiliğinden admin olur.
+
+  const email = `usta-${run}@example.com`;
+  const { data: code } = await boss.db.rpc('create_invite',
+    { p_email: email, p_full_name: 'İkinci Sorumlu', p_role: 'manager' });
+  const usta = await join(email, code);
+  assert.deepEqual(await admins(), [{ id: boss.id }]);
+
+  const set = async (by: User, id: string, role: string, active: boolean) =>
+    (await by.db.rpc('set_member', { p_user_id: id, p_role: role, p_active: active })).error?.message;
+  for (const target of [boss, ali]) {
+    const reset = await usta.db.functions.invoke('reset-password', { body: { userId: target.id } });
+    assert.equal(reset.error.context.status, 403);
+    assert.equal(await set(usta, target.id, 'member', false), 'not_admin');
+  }
+  assert.equal(await set(usta, boss.id, 'member', true), 'not_admin');
+  assert.equal(await set(usta, ali.id, 'manager', true), undefined);
+  assert.equal(await set(usta, ali.id, 'member', true), undefined);
+  assert.ok((await usta.db.from('profiles').update({ is_admin: true }).eq('id', usta.id)).error);
+
+  assert.equal(await set(boss, usta.id, 'manager', false), undefined);
+  assert.equal(await set(boss, usta.id, 'manager', true), undefined);
+});
+
+test('kapatılan hesap hiçbir şey göremez, geçici şifre çalışır', async () => {
   const denied = await ali.db.functions.invoke('reset-password', { body: { userId: boss.id } });
   assert.equal(denied.error.context.status, 403);
   const { data } = await boss.db.functions.invoke('reset-password', { body: { userId: veli.id } });

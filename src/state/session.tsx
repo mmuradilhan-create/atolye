@@ -43,7 +43,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       (p) => {
         if (!live) return;
         setMe(p.active ? p : null);
-        setError(p.active ? null : 'Hesabın kapatılmış. Atölye sorumlusuyla konuş.');
+        setError(p.active ? null : 'Hesabın kapatılmış. Adminle konuş.');
       },
       (e) => live && setError(toAppError(e).message),
     );

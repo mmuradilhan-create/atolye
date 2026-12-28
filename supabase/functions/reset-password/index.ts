@@ -1,5 +1,5 @@
 // POST { userId } → { password }
-// E-posta altyapısı olmadan "şifremi unuttum": sorumlu geçici şifre üretip kişiye iletir.
+// E-posta altyapısı olmadan "şifremi unuttum": admin geçici şifre üretip kişiye iletir.
 import { cors, json } from "../_shared/http.ts";
 import { getCaller } from "../_shared/caller.ts";
 
@@ -18,7 +18,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method" }, 405);
   const caller = await getCaller(req);
-  if (caller?.role !== "manager") return json({ error: "not_manager" }, 403);
+  if (!caller?.isAdmin) return json({ error: "not_admin" }, 403);
 
   const body = await req.json().catch(() => null);
   const userId = body?.userId;

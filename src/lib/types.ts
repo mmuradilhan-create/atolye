@@ -1,7 +1,11 @@
 export type Role = 'member' | 'manager';
 export type ToolStatus = 'available' | 'out' | 'lost' | 'broken';
 
-export type Profile = { id: string; fullName: string; role: Role; active: boolean };
+export type Profile = {
+  id: string; fullName: string; role: Role; active: boolean;
+  /** Hesap kapatan ve geçici şifre veren sorumlu. */
+  isAdmin: boolean;
+};
 export type Invite = { email: string; fullName: string; role: Role; code: string };
 
 /** Tek bir fiziksel alet: "Pense #2". */

@@ -20,9 +20,9 @@ export class DemoBackend implements Backend {
   private data: ToolUnit[] = [];
   private log = new Map<string, ToolEvent[]>();
   private team: Profile[] = [
-    { id: ME, fullName: 'Deneme Kullanıcısı', role: 'manager', active: true },
-    { id: 'demo-1', fullName: 'Ahmet Usta', role: 'member', active: true },
-    { id: 'demo-2', fullName: 'Zeynep Kaya', role: 'member', active: true },
+    { id: ME, fullName: 'Deneme Kullanıcısı', role: 'manager', active: true, isAdmin: true },
+    { id: 'demo-1', fullName: 'Ahmet Usta', role: 'member', active: true, isAdmin: false },
+    { id: 'demo-2', fullName: 'Zeynep Kaya', role: 'member', active: true, isAdmin: false },
   ];
   private pending: Invite[] = [];
 

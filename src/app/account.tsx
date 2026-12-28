@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button, Card, Field, Notice, Page, T } from '@/components/ui';
 import { backend } from '@/lib/backend';
 import { AppError, toAppError } from '@/lib/errors';
+import { roleLabel } from '@/lib/roles';
 import { useMe, useSession } from '@/state/session';
 import { color, space } from '@/theme';
 
@@ -31,7 +32,7 @@ export default function Account() {
     <Page>
       <Card>
         <T v="heading">{me.fullName}</T>
-        <T tint={color.quiet}>{me.role === 'manager' ? 'Sorumlu' : 'Kullanıcı'}</T>
+        <T tint={color.quiet}>{roleLabel(me)}</T>
       </Card>
       <Card style={{ gap: space.m }}>
         <Field label="Yeni şifre" value={password} onChangeText={setPassword} secureTextEntry

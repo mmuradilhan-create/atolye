@@ -125,9 +125,12 @@ export class SupabaseBackend implements Backend {
 
   async profile(userId: string) {
     const row = await run(this.db.from('profiles')
-      .select('id, full_name, role, active').eq('id', userId).maybeSingle());
+      .select('id, full_name, role, active, is_admin').eq('id', userId).maybeSingle());
     if (!row) throw new AppError('not_member');
-    return { id: row.id, fullName: row.full_name, role: row.role as Role, active: row.active };
+    return {
+      id: row.id, fullName: row.full_name, role: row.role as Role, active: row.active,
+      isAdmin: row.is_admin,
+    };
   }
 
   async units() {
@@ -262,9 +265,9 @@ export class SupabaseBackend implements Backend {
 
   async people() {
     const rows = await run(this.db.from('profiles')
-      .select('id, full_name, role, active').order('full_name'));
+      .select('id, full_name, role, active, is_admin').order('full_name'));
     return (rows ?? []).map((r) => ({
-      id: r.id, fullName: r.full_name, role: r.role as Role, active: r.active,
+      id: r.id, fullName: r.full_name, role: r.role as Role, active: r.active, isAdmin: r.is_admin,
     }));
   }
   async invites() {

@@ -71,7 +71,7 @@ export default function Login() {
         </Pressable>
         {!joining && (
           <T v="small" tint={color.quiet} style={{ textAlign: 'center' }}>
-            Şifreni unuttuysan sorumludan geçici şifre iste.
+            Şifreni unuttuysan adminden geçici şifre iste.
           </T>
         )}
       </View>

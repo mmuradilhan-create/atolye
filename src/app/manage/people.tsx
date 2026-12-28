@@ -5,6 +5,7 @@ import { Share, View } from 'react-native';
 import { Button, Card, Choice, Field, Loading, Notice, Page, T } from '@/components/ui';
 import { backend } from '@/lib/backend';
 import { toAppError } from '@/lib/errors';
+import { roleLabel } from '@/lib/roles';
 import type { Invite, Profile, Role } from '@/lib/types';
 import { useMe } from '@/state/session';
 import { color, space } from '@/theme';
@@ -82,7 +83,9 @@ export default function People() {
       {!people && !error && <Loading />}
       {people?.map((p) => {
         const self = p.id === me.id;
-        const status = !p.active ? 'Hesabı kapalı' : p.role === 'manager' ? 'Sorumlu' : 'Kullanıcı';
+        const status = !p.active ? 'Hesabı kapalı' : roleLabel(p);
+        // Diğer sorumlular yalnızca rol değiştirir; kapalı hesaba ve admine dokunamaz.
+        const editable = !self && (me.isAdmin || (p.active && !p.isAdmin));
         return (
           <Card key={p.id} style={{ gap: space.s }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
@@ -90,12 +93,12 @@ export default function People() {
                 <T v="strong">{self ? `${p.fullName} (sen)` : p.fullName}</T>
                 <T v="small" tint={p.active ? color.quiet : color.red}>{status}</T>
               </View>
-              {!self && (
+              {editable && (
                 <Button kind="plain" label={open === p.id ? 'Kapat' : 'Düzenle'}
                   onPress={() => { setOpen(open === p.id ? null : p.id); setPassword(null); }} />
               )}
             </View>
-            {open === p.id && (
+            {editable && open === p.id && (
               <>
                 {p.active && (
                   <Button kind="plain" disabled={busy}
@@ -103,7 +106,7 @@ export default function People() {
                     onPress={() => act(() => backend.setMember(
                       p.id, p.role === 'manager' ? 'member' : 'manager', true))} />
                 )}
-                {p.active && (
+                {me.isAdmin && p.active && (
                   <Button kind="plain" label="Geçici şifre ver" disabled={busy}
                     onPress={() => act(async () =>
                       setPassword({ id: p.id, text: await backend.resetPassword(p.id) }))} />
@@ -111,9 +114,11 @@ export default function People() {
                 {password?.id === p.id && (
                   <Notice text={`Geçici şifre: ${password.text}. Kişiye ilet; bir daha gösterilmez.`} />
                 )}
-                <Button kind={p.active ? 'danger' : 'plain'} disabled={busy}
-                  label={p.active ? 'Hesabı kapat' : 'Hesabı yeniden aç'}
-                  onPress={() => act(() => backend.setMember(p.id, p.role, !p.active))} />
+                {me.isAdmin && (
+                  <Button kind={p.active ? 'danger' : 'plain'} disabled={busy}
+                    label={p.active ? 'Hesabı kapat' : 'Hesabı yeniden aç'}
+                    onPress={() => act(() => backend.setMember(p.id, p.role, !p.active))} />
+                )}
               </>
             )}
           </Card>

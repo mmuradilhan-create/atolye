@@ -45,6 +45,7 @@ Gerekenler: bir Supabase projesi ve bir Claude API anahtarı (Claude Console).
    ```
 
    E-posta küçük harf, kod büyük harf ve rakam olmalı. Uygulamada "Davet kodum var" ile hesabını aç.
+   İlk sorumlu admin olur: hesap kapatmak ve geçici şifre vermek yalnızca onun yetkisidir.
    Diğer herkesi uygulamadaki Sorumlu sekmesinden davet et.
 
 5. **Uygulama.** `.env.example` dosyasını `.env.local` adıyla kopyala. Proje adresini ve

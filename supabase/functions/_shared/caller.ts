@@ -14,6 +14,7 @@ function serverKey(): string {
 export type Caller = {
   id: string;
   role: "member" | "manager";
+  isAdmin: boolean;
   /** RLS'yi aşan sunucu istemcisi. Yalnızca çağıran doğrulandıktan sonra verilir. */
   admin: SupabaseClient;
 };
@@ -28,7 +29,7 @@ export async function getCaller(req: Request): Promise<Caller | null> {
   const { data, error } = await admin.auth.getUser(token);
   if (error || !data.user) return null;
   const { data: profile } = await admin
-    .from("profiles").select("role, active").eq("id", data.user.id).maybeSingle();
+    .from("profiles").select("role, active, is_admin").eq("id", data.user.id).maybeSingle();
   if (!profile?.active) return null;
-  return { id: data.user.id, role: profile.role, admin };
+  return { id: data.user.id, role: profile.role, isAdmin: profile.is_admin, admin };
 }

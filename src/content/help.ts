@@ -61,8 +61,8 @@ export const HELP: HelpSection[] = [
       { text: 'Yanlış alet adını düzeltir, iki farklı adla kaydolmuş aynı aleti birleştirir, hatalı kaydı kaldırır.' },
       { text: 'Bulunan veya onarılan aleti yeniden kullanıma açar.' },
       { text: 'Bir başkasının üstündeki aleti geri bırakılmış olarak işaretler.' },
-      { text: 'Şifresini unutan kişiye geçici şifre verir, ayrılan kişinin hesabını kapatır.' },
     ],
+    note: 'Sorumlulardan biri aynı zamanda admindir. Şifresini unutan kişiye geçici şifre vermeyi ve ayrılan kişinin hesabını kapatmayı yalnızca admin yapar.',
   },
   {
     title: 'Fotoğraflar ve gizlilik',
@@ -77,7 +77,7 @@ export const HELP: HelpSection[] = [
     points: [
       { title: 'Aynı aletten birkaç tane varsa ne olur?', text: 'Her birine numara verilir: Pense 1, Pense 2, Pense 3. Uygulama kaçının atölyede, kaçının dışarıda olduğunu sayar.' },
       { title: 'İnternet yoksa çalışır mı?', text: 'Hayır. Almak ve bırakmak için internet gerekir. Bağlantı gelince tekrar dene.' },
-      { title: 'Şifremi unuttum, ne yapayım?', text: 'Sorumlu sana geçici bir şifre verir. Girdikten sonra Hesabım ekranından değiştir.' },
+      { title: 'Şifremi unuttum, ne yapayım?', text: 'Admin sana geçici bir şifre verir. Girdikten sonra Hesabım ekranından değiştir.' },
       { title: 'Telefonumu değiştirdim, kayıtlarım gider mi?', text: 'Hayır. Yeni telefonda aynı e-posta ve şifreyle gir, hepsi yerinde olur.' },
     ],
   },
