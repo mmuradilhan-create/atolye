@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { duePresets, remaining, when } from '../src/lib/dates.ts';
-import { recognitionSize } from '../src/lib/photo-size.ts';
+import { photoSize } from '../src/lib/photo-size.ts';
 import { planItems, toTakeItem, type DraftItem } from '../src/lib/plan.ts';
 import { countCategories, groupTypes, matchType, searchTypes, typeKey } from '../src/lib/tools.ts';
 import type { ToolStatus, ToolUnit } from '../src/lib/types.ts';
@@ -102,14 +102,14 @@ test('hazır süreler hep ileride; akşam "bugün" seçeneği kaybolur', () => {
   }
 });
 
-test('tanımaya giden fotoğraf modelin sınırına sığar, oranı bozulmaz', () => {
-  assert.deepEqual(recognitionSize({ width: 1200, height: 900 }), { width: 1200, height: 900 });
-  assert.deepEqual(recognitionSize({ width: 1450, height: 2576 }), { width: 1450, height: 2576 });
+test('fotoğraf ücret sınırına kadar küçülür, oranı bozulmaz', () => {
+  assert.deepEqual(photoSize({ width: 1200, height: 900 }), { width: 1200, height: 900 });
+  assert.deepEqual(photoSize({ width: 3000, height: 4000 }), { width: 952, height: 1269 });
   for (const [width, height] of [[3000, 4000], [4000, 3000], [2252, 4000], [4000, 4000], [9000, 700]]) {
-    const s = recognitionSize({ width, height });
-    assert.ok(Math.max(s.width, s.height) <= 2576);
+    const s = photoSize({ width, height });
+    assert.ok(Math.max(s.width, s.height) <= 1568);
     const tiles = Math.ceil(s.width / 28) * Math.ceil(s.height / 28);
-    assert.ok(tiles <= 4784 && (tiles > 4600 || Math.max(s.width, s.height) === 2576));
+    assert.ok(tiles <= 1568 && (tiles > 1450 || Math.max(s.width, s.height) === 1568));
     assert.ok(Math.abs(s.width / s.height / (width / height) - 1) < 0.005);
   }
 });

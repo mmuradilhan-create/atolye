@@ -57,7 +57,10 @@ Gerekenler: bir Supabase projesi ve bir Claude API anahtarı (Claude Console).
 Anthropic'in modeller sayfasındadır. Model değiştirmek için ayarı yeniden gönder, uygulamayı güncellemek gerekmez.
 
 - Karar: en iyi tanıyan Opus modeli kullanılır, sağlayıcıdaki geçici saklama (30 gün) kabul edilmiştir.
-- Seçilen model fotoğrafı uzun kenarı 2576 piksele kadar küçültmeden okumalıdır; yoksa kesilen parçalar kayar.
+- Masrafın çoğu fotoğraftır; uygulama fotoğrafı bu yüzden küçültüp yollar (`src/lib/photo-size.ts`). Gerçek
+  fotoğraflarda küçük boyut, üç kat büyüğüyle aynı sonucu verdi.
+- Daha ucuz modele geçmeden önce benzer aletlerle bırakmayı dene: en ucuz model, geri gelmeyen aletlerin üçte
+  birine "burada" dedi.
 - Gönderilenler: küçültülmüş fotoğraf ve kayıtlı alet adları. Kişi adı, e-posta ve konum gönderilmez.
 - `recognitions` tablosunda önerilen ve onaylanan aletler durur; doğruluk buradan ölçülür.
 - Bırakma fotoğrafını `check-return` alış fotoğrafıyla karşılaştırır; görünmeyen alet kişinin üstünde kalır.

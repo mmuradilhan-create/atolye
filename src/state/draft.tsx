@@ -3,7 +3,7 @@ import { createContext, use, useCallback, useMemo, useRef, useState, type ReactN
 
 import { backend } from '@/lib/backend';
 import { toAppError } from '@/lib/errors';
-import { cropPhoto, normalizePhoto, photoForRecognition, type RawPhoto } from '@/lib/photo';
+import { cropPhoto, normalizePhoto, type RawPhoto } from '@/lib/photo';
 import { toTakeItem, type DraftItem, type PlannedItem } from '@/lib/plan';
 import type { Photo } from '@/lib/types';
 
@@ -49,7 +49,7 @@ export function DraftProvider({ children }: { children: ReactNode }) {
     try {
       current.photo = await normalizePhoto(raw);
       if (stale()) return;
-      const result = await backend.recognize(await photoForRecognition(raw));
+      const result = await backend.recognize(current.photo);
       if (stale()) return;
       current.recognitionId = result.recognitionId;
       const drafts = await Promise.all(result.tools.map(async (t): Promise<DraftItem> => {

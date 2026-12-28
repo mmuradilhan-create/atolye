@@ -1,10 +1,8 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
-import { recognitionSize } from './photo-size';
+import { photoSize } from './photo-size';
 import type { Box, Photo } from './types';
 
-/** Depoda saklanan fotoğraf; yer kaplamasın diye tanımaya gidenden küçük. */
-const STORED_EDGE = 1568;
 const CROP_EDGE = 640;
 /** Kesilen parçanın kenarında bırakılan pay. */
 const CROP_MARGIN = 0.03;
@@ -31,18 +29,9 @@ function shrink(width: number, height: number, edge: number) {
   return width >= height ? { width: edge } : { height: edge };
 }
 
-/** Saklanacak fotoğraf. Yeniden kaydetmek konum gibi gizli bilgileri de siler. */
+/** Tanımaya giden ve saklanan fotoğraf. Yeniden kaydetmek konum gibi gizli bilgileri de siler. */
 export async function normalizePhoto(raw: RawPhoto): Promise<Photo> {
-  const context = ImageManipulator.manipulate(raw.uri);
-  const size = shrink(raw.width, raw.height, STORED_EDGE);
-  if (size) context.resize(size);
-  return save(context, 0.8);
-}
-
-/** Tanımaya gidecek fotoğraf: modelin okuyabildiği en büyük boyut. Saklanmaz. */
-export async function photoForRecognition(raw: RawPhoto): Promise<Photo> {
-  const context = ImageManipulator.manipulate(raw.uri).resize(recognitionSize(raw));
-  return save(context, 0.8);
+  return save(ImageManipulator.manipulate(raw.uri).resize(photoSize(raw)), 0.8);
 }
 
 /** Tek bir aleti orijinal fotoğraftan keser; küçük aletler net kalsın diye küçültülmüşten değil. */

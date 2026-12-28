@@ -7,7 +7,7 @@ import { Button, Card, Choice, Loading, Notice, Page, T } from '@/components/ui'
 import { backend } from '@/lib/backend';
 import type { ReturnCheck } from '@/lib/backend/types';
 import { AppError, toAppError } from '@/lib/errors';
-import { cropPhoto, normalizePhoto, photoForRecognition, type RawPhoto } from '@/lib/photo';
+import { cropPhoto, normalizePhoto, type RawPhoto } from '@/lib/photo';
 import { fullName } from '@/lib/tools';
 import type { Checked } from '@/lib/types';
 import { useMe } from '@/state/session';
@@ -41,7 +41,7 @@ export default function ReturnPhoto() {
     let result: ReturnCheck | 'failed';
     try {
       result = await Promise.race([
-        photoForRecognition(raw).then((sent) => backend.checkReturn(sent, ids)),
+        normalizePhoto(raw).then((sent) => backend.checkReturn(sent, ids)),
         new Promise<never>((_, reject) => setTimeout(() => reject(new AppError('offline')), CHECK_MS)),
       ]);
     } catch (e) {
