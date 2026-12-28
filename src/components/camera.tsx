@@ -1,7 +1,8 @@
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { CameraView, PermissionStatus, useCameraPermissions } from 'expo-camera';
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { RawPhoto } from '@/lib/photo';
@@ -11,12 +12,22 @@ import { Button, Empty, Icon, Loading, Page, T } from './ui';
 /** Tam ekran kamera. Galeriden seçim bilerek yok: fotoğraf o anın kaydı olmalı. */
 export function Camera({ hint, onPhoto }: { hint: string; onPhoto: (photo: RawPhoto) => void }) {
   const insets = useSafeAreaInsets();
-  const [permission, ask] = useCameraPermissions();
+  const [permission, ask, check] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
+  const [area, setArea] = useState({ width: 0, height: 0 });
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [torch, setTorch] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // İlk girişte telefonun izin sorusu kendiliğinden çıkar.
+  const undecided = permission?.status === PermissionStatus.UNDETERMINED;
+  useEffect(() => { if (undecided) void ask(); }, [undecided, ask]);
+  // Ayarlardan izin verip dönen kişi izin ekranında takılı kalmasın.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') void check(); });
+    return () => sub.remove();
+  }, [check]);
 
   if (!permission) return <Page><Loading /></Page>;
   if (!permission.granted) {
@@ -30,7 +41,9 @@ export function Camera({ hint, onPhoto }: { hint: string; onPhoto: (photo: RawPh
         </>
       }>
         <Empty icon="camera-off" title="Kamera izni gerekiyor"
-          text="Aletleri kaydetmek için fotoğraf çekmen lazım. Uygulama kamerayı yalnızca bu ekranda kullanır." />
+          text={permission.canAskAgain
+            ? 'Aletleri kaydetmek için fotoğraf çekmen lazım. Uygulama kamerayı yalnızca bu ekranda kullanır.'
+            : 'Aletleri kaydetmek için fotoğraf çekmen lazım. Ayarları aç, Kamera iznini ver ve buraya dön.'} />
       </Page>
     );
   }
@@ -49,59 +62,86 @@ export function Camera({ hint, onPhoto }: { hint: string; onPhoto: (photo: RawPh
     }
   };
 
+  // Fotoğraf 3:4 çekilir. Görüntü de o oranda durur ki kadrajda ne varsa fotoğrafta o olsun;
+  // tam ekrana yayılınca kenarlar kırpılıyor, kişi gereksiz yere uzaklaşıyordu.
+  const width = Math.min(area.width, (area.height * 3) / 4);
+
   return (
-    <View style={styles.root}>
-      <CameraView
-        ref={camera} style={StyleSheet.absoluteFill} facing="back" enableTorch={torch}
-        onCameraReady={() => setReady(true)}
-        onMountError={() => setError('Kamera açılamadı. Başka bir uygulama kullanıyor olabilir.')}
-      />
-      <View style={[styles.bar, { paddingTop: insets.top + space.s }]}>
-        <Round icon="close" label="Kapat" onPress={() => router.back()} />
-        <Round icon={torch ? 'flashlight' : 'flashlight-off'}
-          label={torch ? 'Işığı kapat' : 'Işığı aç'} onPress={() => setTorch((t) => !t)} />
+    <View style={[styles.root, { paddingTop: insets.top }]}>
+      <StatusBar style="light" />
+      <View style={styles.area} onLayout={(e) => setArea(e.nativeEvent.layout)}>
+        {width > 0 && (
+          <View style={{ width, height: (width * 4) / 3 }}>
+            <CameraView
+              ref={camera} style={StyleSheet.absoluteFill} facing="back" enableTorch={torch}
+              onCameraReady={() => setReady(true)}
+              onMountError={() => setError('Kamera açılamadı. Başka bir uygulama kullanıyor olabilir.')}
+            />
+          </View>
+        )}
       </View>
-      <View style={[styles.bottom, { paddingBottom: insets.bottom + space.xl }]}>
-        <T v="strong" tint="#FFFFFF" style={{ textAlign: 'center' }}>{error ?? hint}</T>
-        <Pressable
-          accessibilityRole="button" accessibilityLabel="Fotoğraf çek"
-          accessibilityState={{ disabled: !ready || busy, busy }}
-          disabled={!ready || busy} onPress={shoot}
-          style={({ pressed }) => [
-            styles.shutter, (!ready || busy) && { opacity: 0.4 }, pressed && { transform: [{ scale: 0.94 }] },
-          ]}
-        >
-          <View style={styles.shutterInner} />
-        </Pressable>
+      <View style={[styles.bottom, { paddingBottom: insets.bottom + space.l }]}>
+        <View style={styles.hint} accessibilityLiveRegion="polite">
+          <T v="strong" tint="#FFFFFF" style={{ textAlign: 'center' }}>{error ?? hint}</T>
+        </View>
+        <View style={styles.controls}>
+          <Side icon="close" text="Kapat" label="Kapat" onPress={() => router.back()} />
+          <Pressable
+            accessibilityRole="button" accessibilityLabel="Fotoğraf çek"
+            accessibilityState={{ disabled: !ready || busy, busy }}
+            disabled={!ready || busy} onPress={shoot} hitSlop={20}
+            style={({ pressed }) => [
+              styles.shutter, !ready && { opacity: 0.4 }, pressed && { transform: [{ scale: 0.94 }] },
+            ]}
+          >
+            <View style={styles.shutterInner}>
+              {busy && <ActivityIndicator size="large" color={color.onYellow} />}
+            </View>
+          </Pressable>
+          <Side icon={torch ? 'flashlight' : 'flashlight-off'} text={torch ? 'Işık açık' : 'Işık'}
+            label={torch ? 'Işığı kapat' : 'Işığı aç'} on={torch} onPress={() => setTorch((t) => !t)} />
+        </View>
       </View>
     </View>
   );
 }
 
-function Round({ icon, label, onPress }: {
-  icon: Parameters<typeof Icon>[0]['name']; label: string; onPress: () => void;
+/** Çekim düğmesinin iki yanındaki düğme; tek elle, başparmakla erişilir. */
+function Side({ icon, text, label, on = false, onPress }: {
+  icon: Parameters<typeof Icon>[0]['name']; text: string; label: string; on?: boolean;
+  onPress: () => void;
 }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.round}>
-      <Icon name={icon} size={26} tint="#FFFFFF" />
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.side}>
+      <View style={[styles.round, on && { backgroundColor: color.yellow }]}>
+        <Icon name={icon} size={26} tint={on ? color.onYellow : '#FFFFFF'} />
+      </View>
+      <T v="small" tint="#FFFFFF" style={{ textAlign: 'center' }}>{text}</T>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000000', justifyContent: 'space-between' },
-  bar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.l },
-  round: {
-    width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.55)',
+  root: { flex: 1, backgroundColor: '#000000' },
+  area: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  bottom: { gap: space.m, paddingTop: space.m, paddingHorizontal: space.l },
+  // Yazı değişince kamera görüntüsü yer değiştirmesin.
+  hint: { minHeight: 44, justifyContent: 'center' },
+  controls: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    width: '100%', maxWidth: 360, alignSelf: 'center',
   },
-  bottom: {
-    alignItems: 'center', gap: space.l, paddingTop: space.l, paddingHorizontal: space.xl,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+  side: { flex: 1, maxWidth: 88, alignItems: 'center', gap: space.xs },
+  round: {
+    width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#33403A',
   },
   shutter: {
-    width: 78, height: 78, borderRadius: 39, borderWidth: 4, borderColor: '#FFFFFF',
+    width: 88, height: 88, borderRadius: 44, borderWidth: 4, borderColor: '#FFFFFF',
     alignItems: 'center', justifyContent: 'center',
   },
-  shutterInner: { width: 60, height: 60, borderRadius: 30, backgroundColor: color.yellow },
+  shutterInner: {
+    width: 70, height: 70, borderRadius: 35, backgroundColor: color.yellow,
+    alignItems: 'center', justifyContent: 'center',
+  },
 });
