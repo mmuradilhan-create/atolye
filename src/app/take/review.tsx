@@ -1,24 +1,22 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { router, usePreventRemove } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { DraftCard } from '@/components/draft-card';
 import { ToolPhoto } from '@/components/tool-photo';
 import { Button, Empty, Loading, Notice, Page, T } from '@/components/ui';
-import { planItems } from '@/lib/plan';
+import { planItems, type PlannedItem } from '@/lib/plan';
+import { fullName } from '@/lib/tools';
 import { useDraft } from '@/state/draft';
 import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
 import { color, space } from '@/theme';
 
-export default function Review() {
-  const me = useMe();
-  const { types } = useTools();
-  const { photoUri, status, error, items, add } = useDraft();
-  const [editing, setEditing] = useState<string | null>(null);
-  const planned = planItems(items, types, me.id);
-  const open = planned.filter((p) => !p.selected).length;
+/** Tanıma genelde 5 saniye sürer; bu kadar uzarsa elle ekleme önerilir. */
+const SLOW_MS = 10_000;
 
+export default function Review() {
+  const { photoUri } = useDraft();
   if (!photoUri) {
     return (
       <Page footer={<Button label="Fotoğraf çek" icon="camera"
@@ -27,38 +25,111 @@ export default function Review() {
       </Page>
     );
   }
+  return <Items key={photoUri} photoUri={photoUri} />;
+}
+
+function Items({ photoUri }: { photoUri: string }) {
+  const me = useMe();
+  const { types } = useTools();
+  const { status, error, items, removed, retry, skip, add, undo } = useDraft();
+  const [editing, setEditing] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  /** Üstte duracak kartlar. round artınca sayfa baştan açılır; soru en üste, fotoğraf alta geçer. */
+  const [top, setTop] = useState<{ keys: string[]; round: number } | null>(null);
+  const [leave, setLeave] = useState<{ go: () => void } | null>(null);
+
+  const planned = planItems(items, types, me.id);
+  const waiting = planned.filter((p) => !p.selected);
+  const bringUp = (round: number) => setTop({ keys: waiting.map((p) => p.item.key), round });
+  // Cevap bekleyenler başta öne alınır; cevap verdikçe kartlar yer değiştirmesin.
+  if (status === 'ready' && !top) bringUp(0);
+  const isTop = (p: PlannedItem) => !!top?.keys.includes(p.item.key);
+  const shown = [...planned.filter(isTop), ...planned.filter((p) => !isTop(p))];
+
+  useEffect(() => {
+    if (status !== 'working') return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => { clearTimeout(timer); setSlow(false); };
+  }, [status]);
+
+  // Kenardan kaydırınca yanlışlıkla çıkılıyor; onaysız çıkılırsa bütün liste gider.
+  usePreventRemove(items.length > 0 && !leave, ({ repeat }) => setLeave({ go: repeat }));
+
+  const showWaiting = () => {
+    bringUp((top?.round ?? 0) + 1);
+    if (waiting[0].nameMissing) setEditing(waiting[0].item.key);
+  };
+  const picture = <ToolPhoto uri={photoUri} wide label="Çektiğin fotoğraf" />;
+  const addButton = (
+    <Button kind={items.length || error?.retry ? 'plain' : 'primary'} icon="plus" label="Alet ekle"
+      style={{ flex: 1 }} onPress={() => setEditing(add())} />
+  );
+  const retake = (
+    <Button kind="plain" icon="camera-retake-outline" label="Yeniden çek" style={{ flex: 1 }}
+      onPress={() => router.push('/take/camera')} />
+  );
 
   return (
-    <Page footer={
+    <Page key={top?.round ?? 0} keyboardGap={240} footer={leave ? (
       <>
-        {open > 0 && status === 'ready' && (
-          <T v="small" tint={color.quiet} style={{ textAlign: 'center' }}>
-            {`${open} alet için seçim yapman gerekiyor`}
-          </T>
-        )}
-        <Button
-          label={items.length ? `Devam (${items.length} alet)` : 'Devam'}
-          disabled={status !== 'ready' || items.length === 0 || open > 0}
-          onPress={() => router.push('/take/due')}
-        />
+        <Notice text="Aletler henüz kaydedilmedi. Çıkarsan bu liste silinir." />
+        <View style={styles.pair}>
+          <Button kind="danger" label="Çık" style={{ flex: 1 }} onPress={leave.go} />
+          <Button label="Burada kal" style={{ flex: 1 }} onPress={() => setLeave(null)} />
+        </View>
       </>
-    }>
-      <ToolPhoto uri={photoUri} wide label="Çektiğin fotoğraf" />
-      {status === 'working' ? <Loading text="Aletler tanınıyor…" /> : (
+    ) : status !== 'ready' ? (
+      <>
+        {slow && <Button kind="plain" icon="plus" label="Beklemeden elle ekle"
+          onPress={() => { skip(); setEditing(add()); }} />}
+        <View style={styles.pair}>{retake}</View>
+      </>
+    ) : (
+      <>
+        {removed && <Notice text={`${fullName(removed)} çıkarıldı.`} action="Geri al" onAction={undo} />}
+        {items.length === 0 ? (
+          <>
+            {error?.retry && <Button icon="refresh" label="Tekrar dene"
+              onPress={() => { setTop(null); retry(); }} />}
+            <View style={styles.pair}>{addButton}{retake}</View>
+          </>
+        ) : waiting.length > 0 ? (
+          <>
+            <T v="small" style={{ textAlign: 'center' }}>{waiting.length > 1
+              ? `${waiting.length} alet cevap bekliyor`
+              : waiting[0].nameMissing ? 'Bir aletin adı yazılmadı'
+              : `Cevap bekliyor: ${fullName(waiting[0].item)}`}</T>
+            <Button kind="take" label={waiting[0].nameMissing ? 'Adını yaz' : 'Soruyu cevapla'}
+              onPress={showWaiting} />
+          </>
+        ) : (
+          <Button label={`Devam (${items.length} alet)`} onPress={() => router.navigate('/take/due')} />
+        )}
+      </>
+    )}>
+      {!top?.round && picture}
+      {status !== 'ready' ? (
+        <Loading text={slow ? 'Biraz uzadı, hâlâ bakılıyor' : 'Aletler tanınıyor, birkaç saniye sürer'} />
+      ) : (
         <>
-          {error && <Notice text={error} />}
-          {planned.map((p) => (
+          {error && items.length === 0 && <Notice text={error.text} />}
+          {shown.map((p) => (
             <DraftCard key={p.item.key} planned={p} types={types} editing={editing === p.item.key}
               onEdit={(on) => setEditing(on ? p.item.key : null)} />
           ))}
-          <View style={{ flexDirection: 'row', gap: space.s }}>
-            <Button kind="plain" icon="plus" label="Alet ekle" style={{ flex: 1 }}
-              onPress={() => setEditing(add())} />
-            <Button kind="plain" icon="camera-retake-outline" label="Yeniden çek" style={{ flex: 1 }}
-              onPress={() => router.replace('/take/camera')} />
-          </View>
+          {items.length > 0 && (
+            <>
+              <T v="small" tint={color.quiet}>Fotoğrafta olup burada görünmeyen varsa ekle.</T>
+              <View style={styles.pair}>{addButton}{retake}</View>
+            </>
+          )}
         </>
       )}
+      {!!top?.round && picture}
     </Page>
   );
 }
+
+const styles = StyleSheet.create({
+  pair: { flexDirection: 'row', gap: space.s },
+});

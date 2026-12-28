@@ -1,5 +1,6 @@
 // Fotoğraftan gelen her alet için "hangi kayıt?" sorusunu çözer.
 // Aynı aletten birden fazla olabildiği için cevap her zaman tek değildir.
+import { foldText, matchType } from './tools.ts';
 import type { TakeItem, ToolType, ToolUnit } from './types';
 
 export type Choice =
@@ -33,6 +34,37 @@ export type PlannedItem = {
   mine: number;
   nameMissing: boolean;
 };
+
+const NUMBER = String.raw`\d+(?:[.,]\d+)?`;
+const UNIT = String.raw`(?:mm|cm|mt|m|inç|inch|"|volt|v|watt|w|kg|gr|g|lt|l|ml|nm|bar|ton)`;
+// Birimsiz tek sayı ölçü sayılmaz: "Loctite 243" ürünün adıdır.
+const SIZE_AT_END = new RegExp(String.raw`^(.*?\S)\s+(${[
+  String.raw`(?:\d+\s)?${NUMBER}(?:\s?[x×*/-]\s?${NUMBER})+(?:\s?${UNIT})?`, // 0.8x4, 1 1/2, 10-12 mm
+  String.raw`${NUMBER}\s?${UNIT}`, // 13 mm
+  String.raw`(?:PH|PZ|TX?|M)\s?\d+`, // PH2, T20, M8
+].join('|')})$`, 'i');
+
+/** Adın sonuna yazılmış ölçüyü kendi yerine alır: "Düz tornavida 0.8x4" → "Düz tornavida", "0.8x4". */
+export function splitSize(name: string, size: string | null): { name: string; size: string | null } {
+  const plain = { name: name.trim(), size: size?.trim() || null };
+  const [, base = '', tail = ''] = SIZE_AT_END.exec(plain.name) ?? [];
+  if (base.length < 2 || (plain.size && looseKey('', tail) !== looseKey('', plain.size))) return plain;
+  return { name: base, size: plain.size ?? tail };
+}
+
+/** Ölçü adın içinde de olsa kendi kutusunda da olsa aynı çıkar; "mm" yazılmamış olabilir. */
+function looseKey(name: string, size: string | null): string {
+  return foldText(name + (size ?? '')).replace(/(\d),(?=\d)/g, '$1.').replace(/[×*]/g, 'x')
+    .replace(/(\d)mm$/, '$1');
+}
+
+/** Yazılan alet listede var mı? Önce birebir, yoksa ölçüsü başka türlü yazılmış olan. */
+export function findType(
+  name: string, size: string | null, types: ToolType[],
+): ToolType | undefined {
+  const key = looseKey(name, size);
+  return matchType(name, size, types) ?? types.find((t) => looseKey(t.name, t.size) === key);
+}
 
 export function sameChoice(a: Choice | null, b: Choice | null): boolean {
   if (!a || !b || a.kind !== b.kind) return false;
@@ -89,8 +121,7 @@ export function toTakeItem(planned: PlannedItem, photoPath: string | null): Take
   }
   if (selected.kind === 'new_type') {
     return {
-      kind: 'new_type', name: item.name.trim(), size: item.size?.trim() || null,
-      category: item.category, photoPath,
+      kind: 'new_type', ...splitSize(item.name, item.size), category: item.category, photoPath,
     };
   }
   return { kind: selected.kind, typeId: item.typeId!, photoPath };

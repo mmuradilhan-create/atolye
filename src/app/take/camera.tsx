@@ -10,7 +10,8 @@ export default function TakeCamera() {
       hint="Aletleri yan yana koy, hepsi görünsün"
       onPhoto={(photo) => {
         void start(photo);
-        router.replace('/take/review');
+        // "Yeniden çek" ile gelindiyse kontrol ekranı altta duruyordur; ikincisi açılmasın.
+        router.dismissTo('/take/review');
       }}
     />
   );

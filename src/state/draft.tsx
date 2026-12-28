@@ -2,20 +2,32 @@ import { randomUUID } from 'expo-crypto';
 import { createContext, use, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { backend } from '@/lib/backend';
-import { toAppError } from '@/lib/errors';
+import { AppError, toAppError } from '@/lib/errors';
 import { cropPhoto, normalizePhoto, type RawPhoto } from '@/lib/photo';
-import { toTakeItem, type DraftItem, type PlannedItem } from '@/lib/plan';
+import { findType, splitSize, toTakeItem, type DraftItem, type PlannedItem } from '@/lib/plan';
 import type { Photo } from '@/lib/types';
+import { useTools } from './tools';
+
+/** Tanıma bu sürede bitmezse kişi bekletilmez. */
+const RECOGNIZE_MS = 45_000;
 
 type Draft = {
   photoUri: string | null;
   status: 'idle' | 'working' | 'ready';
-  error: string | null;
+  /** retry: aynı fotoğrafla bir daha denemek işe yarayabilir. */
+  error: { text: string; retry: boolean } | null;
   items: DraftItem[];
+  /** Son çıkarılan alet; yanlışlıkla çıkarıldıysa undo ile döner. */
+  removed: DraftItem | null;
   start: (raw: RawPhoto) => Promise<void>;
+  /** Aynı fotoğrafı yeniden tanıtır. */
+  retry: () => void;
+  /** Tanımayı beklemeden elle eklemeye geçer; fotoğraf kalır. */
+  skip: () => void;
   add: () => string;
   update: (key: string, change: Partial<DraftItem>) => void;
   remove: (key: string) => void;
+  undo: () => void;
   save: (planned: PlannedItem[], dueAt: Date) => Promise<void>;
 };
 
@@ -27,51 +39,104 @@ export function useDraft(): Draft {
   return value;
 }
 
-type Work = { photo: Photo | null; crops: Map<string, Photo>; recognitionId: string | null };
-const noWork = (): Work => ({ photo: null, crops: new Map(), recognitionId: null });
+type Work = {
+  raw: RawPhoto | null;
+  photo: Photo | null;
+  crops: Map<string, Photo>;
+  /** Yüklenenlerin depodaki yeri; kaydetme yarıda kalırsa ikinci denemede baştan yüklenmez. */
+  paths: Map<Photo, string>;
+  recognitionId: string | null;
+  saving: Promise<void> | null;
+};
+const newWork = (raw: RawPhoto | null = null): Work =>
+  ({ raw, photo: null, crops: new Map(), paths: new Map(), recognitionId: null, saving: null });
+
+async function send(work: Work, planned: PlannedItem[], dueAt: Date) {
+  if (!work.raw) throw new AppError('photo_missing');
+  const photo = work.photo ??= await normalizePhoto(work.raw);
+  const upload = async (p: Photo) => {
+    const path = work.paths.get(p) ?? await backend.uploadPhoto(p);
+    work.paths.set(p, path);
+    return path;
+  };
+  const [photoPath, ...paths] = await Promise.all([
+    upload(photo),
+    ...planned.map(({ item }) => {
+      const crop = work.crops.get(item.key);
+      return crop ? upload(crop) : null;
+    }),
+  ]);
+  await backend.take({
+    photoPath: photoPath!, dueAt, recognitionId: work.recognitionId,
+    items: planned.map((p, i) => toTakeItem(p, paths[i])),
+  });
+}
 
 /** Alış sırasındaki taslak. Kaydet'e basılana kadar hiçbir fotoğraf sunucuda saklanmaz. */
 export function DraftProvider({ children }: { children: ReactNode }) {
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [status, setStatus] = useState<Draft['status']>('idle');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Draft['error']>(null);
   const [items, setItems] = useState<DraftItem[]>([]);
-  const work = useRef<Work>(noWork());
+  const [removed, setRemoved] = useState<{ item: DraftItem; at: number } | null>(null);
+  const work = useRef<Work>(newWork());
+  const { types } = useTools();
 
   const start = useCallback(async (raw: RawPhoto) => {
-    const current = noWork();
+    const current = newWork(raw);
     work.current = current; // Yeniden çekilirse eski fotoğrafın cevabı yok sayılır.
     const stale = () => work.current !== current;
     setPhotoUri(raw.uri);
     setItems([]);
+    setRemoved(null);
     setError(null);
     setStatus('working');
     try {
-      current.photo = await normalizePhoto(raw);
+      current.photo = await normalizePhoto(raw)
+        .catch((e) => { throw toAppError(e, 'photo_invalid'); });
       if (stale()) return;
-      const result = await backend.recognize(current.photo);
+      const result = await Promise.race([
+        backend.recognize(current.photo),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new AppError('offline')), RECOGNIZE_MS)),
+      ]);
       if (stale()) return;
       current.recognitionId = result.recognitionId;
       const drafts = await Promise.all(result.tools.map(async (t): Promise<DraftItem> => {
         const key = randomUUID();
-        const crop = await cropPhoto(raw, t.box);
-        current.crops.set(key, crop);
+        // Biri kesilemezse ötekiler yanmasın; o alet resimsiz devam eder.
+        const crop = await cropPhoto(raw, t.box).catch((e) => { toAppError(e); return null; });
+        if (crop) current.crops.set(key, crop);
+        const known = t.typeId ? t : findType(t.name, t.size, types);
+        const { name, size } = known ?? splitSize(t.name, t.size);
         return {
-          key, name: t.name, size: t.size, category: t.category, typeId: t.typeId, sure: t.sure,
-          cropUri: crop.uri, choice: null,
+          key, name, size, category: (known ?? t).category, typeId: known?.typeId ?? null,
+          sure: t.sure, cropUri: crop?.uri ?? null, choice: null,
         };
       }));
       if (stale()) return;
       setItems(drafts);
-      if (drafts.length === 0) setError(toAppError({ message: 'no_answer' }).message);
+      if (drafts.length === 0) {
+        setError({ text: 'Fotoğrafta alet bulunamadı. Yeniden çek veya elle ekle.', retry: false });
+      }
     } catch (e) {
       if (stale()) return;
-      const failure = toAppError(e, 'recognition_failed');
-      setError(failure.code === 'offline'
-        ? 'Sunucuya ulaşılamadı. Bağlantı gelince yeniden çek veya aletleri elle ekle.' : failure.message);
+      const { code, message } = toAppError(e, 'recognition_failed');
+      setError(code === 'offline'
+        ? { text: 'Sunucuya ulaşılamadı. Fotoğrafın duruyor, bağlantı gelince tekrar dene.', retry: true }
+        : { text: message, retry: code === 'recognition_failed' });
     } finally {
       if (!stale()) setStatus('ready');
     }
+  }, [types]);
+
+  const retry = useCallback(() => {
+    if (work.current.raw) void start(work.current.raw);
+  }, [start]);
+
+  const skip = useCallback(() => {
+    work.current = { ...work.current }; // Süren tanımanın cevabı artık yok sayılır.
+    setStatus('ready');
   }, []);
 
   const add = useCallback(() => {
@@ -84,36 +149,41 @@ export function DraftProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const update = useCallback((key: string, change: Partial<DraftItem>) => {
+    setRemoved(null);
     setItems((list) => list.map((i) => (i.key === key ? { ...i, ...change } : i)));
   }, []);
 
   const remove = useCallback((key: string) => {
-    work.current.crops.delete(key);
-    setItems((list) => list.filter((i) => i.key !== key));
-  }, []);
+    const at = items.findIndex((i) => i.key === key);
+    const item = items[at];
+    if (!item) return;
+    setRemoved(item.name.trim() ? { item, at } : null);
+    setItems(items.filter((i) => i !== item));
+  }, [items]);
+
+  const undo = useCallback(() => {
+    if (!removed) return;
+    setItems((list) => [...list.slice(0, removed.at), removed.item, ...list.slice(removed.at)]);
+    setRemoved(null);
+  }, [removed]);
 
   const save = useCallback(async (planned: PlannedItem[], dueAt: Date) => {
-    const { photo, crops, recognitionId } = work.current;
-    if (!photo) throw toAppError({ message: 'photo_missing' });
-    const [photoPath, ...paths] = await Promise.all([
-      backend.uploadPhoto(photo),
-      ...planned.map(({ item }) => {
-        const crop = crops.get(item.key);
-        return crop ? backend.uploadPhoto(crop) : null;
-      }),
-    ]);
-    await backend.take({
-      photoPath: photoPath!, dueAt, recognitionId,
-      items: planned.map((p, i) => toTakeItem(p, paths[i])),
-    });
-    work.current = noWork();
+    const current = work.current;
+    // Kaydederken geri dönüp yeniden Kaydet'e basılırsa aletler iki kez alınmasın.
+    current.saving ??= send(current, planned, dueAt).finally(() => { current.saving = null; });
+    await current.saving;
+    if (work.current !== current) return;
+    work.current = newWork();
     setItems([]);
     setPhotoUri(null);
     setStatus('idle');
   }, []);
 
   const value = useMemo<Draft>(
-    () => ({ photoUri, status, error, items, start, add, update, remove, save }),
-    [photoUri, status, error, items, start, add, update, remove, save]);
+    () => ({
+      photoUri, status, error, items, removed: removed?.item ?? null, start, retry, skip, add,
+      update, remove, undo, save,
+    }),
+    [photoUri, status, error, items, removed, start, retry, skip, add, update, remove, undo, save]);
   return <Context value={value}>{children}</Context>;
 }
