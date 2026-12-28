@@ -431,7 +431,7 @@ test('ana fotoğraf en son çekilenden yenilenir, parça yoksa eskisi kalır', a
   assert.equal(await main(), son);
 });
 
-test('hesap ve şifre yalnızca adminde; diğer sorumlu admine dokunamaz', async () => {
+test('rol, hesap ve şifre yalnızca adminde; diğer sorumlu yalnızca kullanıcı davet eder', async () => {
   const admins = async () => (await boss.db.from('profiles').select('id').eq('is_admin', true)).data;
   assert.deepEqual(await admins(), [{ id: boss.id }]); // İlk sorumlu kendiliğinden admin olur.
 
@@ -449,8 +449,11 @@ test('hesap ve şifre yalnızca adminde; diğer sorumlu admine dokunamaz', async
     assert.equal(await set(usta, target.id, 'member', false), 'not_admin');
   }
   assert.equal(await set(usta, boss.id, 'member', true), 'not_admin');
-  assert.equal(await set(usta, ali.id, 'manager', true), undefined);
-  assert.equal(await set(usta, ali.id, 'member', true), undefined);
+  assert.equal(await set(usta, ali.id, 'manager', true), 'not_admin');
+  const invite = async (role: string) => (await usta.db.rpc('create_invite',
+    { p_email: `yeni-${run}@example.com`, p_full_name: 'Yeni', p_role: role })).error?.message;
+  assert.equal(await invite('manager'), 'not_admin');
+  assert.equal(await invite('member'), undefined);
   assert.ok((await usta.db.from('profiles').update({ is_admin: true }).eq('id', usta.id)).error);
 
   assert.equal(await set(boss, usta.id, 'manager', false), undefined);

@@ -62,7 +62,7 @@ export const HELP: HelpSection[] = [
       { text: 'Bulunan veya onarılan aleti yeniden kullanıma açar.' },
       { text: 'Bir başkasının üstündeki aleti geri bırakılmış olarak işaretler.' },
     ],
-    note: 'Sorumlulardan biri aynı zamanda admindir. Şifresini unutan kişiye geçici şifre vermeyi ve ayrılan kişinin hesabını kapatmayı yalnızca admin yapar.',
+    note: 'Sorumlulardan biri aynı zamanda admindir. Sorumlu atamayı, şifresini unutan kişiye geçici şifre vermeyi ve ayrılan kişinin hesabını kapatmayı yalnızca admin yapar.',
   },
   {
     title: 'Fotoğraflar ve gizlilik',

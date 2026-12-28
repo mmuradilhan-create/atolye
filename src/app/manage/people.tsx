@@ -84,8 +84,7 @@ export default function People() {
       {people?.map((p) => {
         const self = p.id === me.id;
         const status = !p.active ? 'Hesabı kapalı' : roleLabel(p);
-        // Diğer sorumlular yalnızca rol değiştirir; kapalı hesaba ve admine dokunamaz.
-        const editable = !self && (me.isAdmin || (p.active && !p.isAdmin));
+        const editable = me.isAdmin && !self;
         return (
           <Card key={p.id} style={{ gap: space.s }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
@@ -106,7 +105,7 @@ export default function People() {
                     onPress={() => act(() => backend.setMember(
                       p.id, p.role === 'manager' ? 'member' : 'manager', true))} />
                 )}
-                {me.isAdmin && p.active && (
+                {p.active && (
                   <Button kind="plain" label="Geçici şifre ver" disabled={busy}
                     onPress={() => act(async () =>
                       setPassword({ id: p.id, text: await backend.resetPassword(p.id) }))} />
@@ -114,11 +113,9 @@ export default function People() {
                 {password?.id === p.id && (
                   <Notice text={`Geçici şifre: ${password.text}. Kişiye ilet; bir daha gösterilmez.`} />
                 )}
-                {me.isAdmin && (
-                  <Button kind={p.active ? 'danger' : 'plain'} disabled={busy}
-                    label={p.active ? 'Hesabı kapat' : 'Hesabı yeniden aç'}
-                    onPress={() => act(() => backend.setMember(p.id, p.role, !p.active))} />
-                )}
+                <Button kind={p.active ? 'danger' : 'plain'} disabled={busy}
+                  label={p.active ? 'Hesabı kapat' : 'Hesabı yeniden aç'}
+                  onPress={() => act(() => backend.setMember(p.id, p.role, !p.active))} />
               </>
             )}
           </Card>
@@ -129,6 +126,7 @@ export default function People() {
 }
 
 function InviteForm({ onDone }: { onDone: () => void }) {
+  const me = useMe();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('member');
@@ -151,12 +149,14 @@ function InviteForm({ onDone }: { onDone: () => void }) {
       <Field label="Ad soyad" value={name} onChangeText={setName} autoFocus maxLength={80} />
       <Field label="E-posta" value={email} onChangeText={setEmail} autoCapitalize="none"
         autoCorrect={false} keyboardType="email-address" />
-      <View style={{ gap: space.s }} accessibilityRole="radiogroup">
-        <Choice label="Kullanıcı" detail="Alır, bırakır, listeyi görür" selected={role === 'member'}
-          onPress={() => setRole('member')} />
-        <Choice label="Sorumlu" detail="Ayrıca kişileri ve listeyi yönetir" selected={role === 'manager'}
-          onPress={() => setRole('manager')} />
-      </View>
+      {me.isAdmin && (
+        <View style={{ gap: space.s }} accessibilityRole="radiogroup">
+          <Choice label="Kullanıcı" detail="Alır, bırakır, listeyi görür"
+            selected={role === 'member'} onPress={() => setRole('member')} />
+          <Choice label="Sorumlu" detail="Ayrıca kişi davet eder ve listeyi yönetir"
+            selected={role === 'manager'} onPress={() => setRole('manager')} />
+        </View>
+      )}
       {error && <Notice tone="error" text={error} />}
       <Button label="Davet kodu oluştur" busy={busy} disabled={name.trim().length < 2 || !email.trim()}
         onPress={submit} />
