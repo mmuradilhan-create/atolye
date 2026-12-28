@@ -203,12 +203,12 @@ export const HELP: HelpGroup[] = [
       },
       {
         title: 'Aletini getirmeyeni nasıl uyarırım?',
-        lead: '*Yönetim* sekmesinde gecikenler kişi kişi en üstte durur. Kişinin yanındaki *Hatırlat* düğmesi hazır bir mesaj açar, istediğin uygulamayla gönderirsin.',
+        lead: '*Yönetim* sekmesindeki *Kimde ne var* listesinde geciken kişi en üstte durur. Yanındaki *Hatırlat* düğmesi hazır bir mesaj açar, istediğin uygulamayla gönderirsin.',
       },
       {
         title: 'Ekibe kişi nasıl eklenir?',
         steps: [
-          '*Yönetim* sekmesinde *Kişiler ve davetler*, sonra *Kişi davet et* düğmesine bas.',
+          '*Yönetim* sekmesinde sağ üstteki *Kişiler*, sonra *Kişi davet et* düğmesine bas.',
           'Adını ve e-postasını yaz, *Davet kodu oluştur* düğmesine bas.',
           '*Paylaş* ile kodu ve indirme bağlantısını gönder.',
           'Kişi uygulamada *Davet kodum var* yazısına basar ve kendi şifresini belirler.',
@@ -233,12 +233,12 @@ export const HELP: HelpGroup[] = [
       },
       {
         title: 'Geçici şifre, sorumlu atama, hesap kapatma, atölyenin adı',
-        lead: 'Bunları yalnızca atölye sahibi yapar. İlk üçü için *Kişiler ve davetler* ekranında kişinin yanındaki *Düzenle* düğmesine bas.',
+        lead: 'Bunları yalnızca atölye sahibi yapar. İlk üçü için *Kişiler* ekranında kişinin yanındaki *Düzenle* düğmesine bas.',
         points: [
           { title: 'Geçici şifre ver', text: 'Çıkan şifreyi kişiye ilet, bir daha gösterilmez.' },
           { title: 'Sorumlu yap', text: 'Kişinin ekranında *Yönetim* sekmesi açılır.' },
           { title: 'Hesabı kapat', text: 'Kişi artık giremez, geçmişi durur. Üstünde alet varsa önce geri alınmalı.' },
-          { title: 'Atölyenin adı', text: '*Yönetim* sekmesinde *Atölye ayarları* düğmesine bas, adı yazıp *Adı kaydet* düğmesine bas.' },
+          { title: 'Atölyenin adı', text: '*Yönetim* sekmesinde sağ üstteki çark simgesine bas, adı yazıp *Adı kaydet* düğmesine bas.' },
         ],
       },
     ],

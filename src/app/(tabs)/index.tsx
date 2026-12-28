@@ -1,9 +1,8 @@
-import {
-  router, Tabs, useFocusEffect, useLocalSearchParams, useNavigation, type Href,
-} from 'expo-router';
+import { router, Tabs, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
+import { HeaderButton, HeaderButtons } from '@/components/header-button';
 import { FirstSteps } from '@/components/photo-examples';
 import { Button, Icon, Loading, Notice, Page, T, type IconName } from '@/components/ui';
 import { LoanRow } from '@/components/unit-row';
@@ -43,10 +42,10 @@ export default function Home() {
     <View style={{ flex: 1 }}>
       <Tabs.Screen options={{
         headerRight: () => (
-          <View style={styles.tools}>
+          <HeaderButtons>
             <HeaderButton icon="help-circle-outline" label="Yardım" to="/help" />
             <HeaderButton icon="account-circle-outline" label="Hesabım" to="/account" />
-          </View>
+          </HeaderButtons>
         ),
       }} />
       <Page onRefresh={pull} refreshing={refreshing}>
@@ -108,15 +107,6 @@ function groups(mine: LoanedUnit[]) {
   ].filter((g) => g.list.length > 0);
 }
 
-function HeaderButton({ icon, label, to }: { icon: IconName; label: string; to: Href }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => router.navigate(to)}
-      style={({ pressed }) => [styles.headerButton, pressed && { opacity: 0.5 }]}>
-      <Icon name={icon} size={26} />
-    </Pressable>
-  );
-}
-
 function Action({ label, detail, icon, bg, fg, onPress, disabled = false }: {
   label: string; detail: string; icon: IconName; bg: string; fg: string; onPress: () => void;
   disabled?: boolean;
@@ -139,8 +129,6 @@ function Action({ label, detail, icon, bg, fg, onPress, disabled = false }: {
 }
 
 const styles = StyleSheet.create({
-  tools: { flexDirection: 'row', paddingRight: space.s },
-  headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   bar: {
     backgroundColor: color.surface, borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.line, paddingHorizontal: space.l, paddingVertical: space.m,

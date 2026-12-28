@@ -1,16 +1,20 @@
-import { router } from 'expo-router';
+import { router, Tabs } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
 
+import { HeaderButton, HeaderButtons } from '@/components/header-button';
 import { ToolRow } from '@/components/tool-row';
-import { URGENCY } from '@/components/unit-row';
 import { Button, Card, Empty, Icon, Loading, Notice, Page, T } from '@/components/ui';
+import { URGENCY } from '@/components/unit-row';
 import { remaining, when } from '@/lib/dates';
 import { fullName } from '@/lib/tools';
 import type { LoanedUnit, ToolUnit } from '@/lib/types';
 import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
 import { color, space } from '@/theme';
+
+/** Bir kişinin önce bu kadar aleti görünür, gerisi istenince açılır. Gecikenler hep görünür. */
+const SHOWN = 2;
 
 const isLate = (u: LoanedUnit) => remaining(u.dueAt).urgency === 'late';
 
@@ -27,11 +31,9 @@ export default function Manager() {
   const me = useMe();
   const { units, types, out, loading, error, refresh } = useTools();
   const [refreshing, setRefreshing] = useState(false);
-  const late = out.filter(isLate);
-  const onTime = out.filter((u) => !isLate(u));
-  const lost = units.filter((u) => u.status === 'lost');
-  const broken = units.filter((u) => u.status === 'broken');
-  const problems = [...lost, ...broken];
+  const problems = [
+    ...units.filter((u) => u.status === 'lost'), ...units.filter((u) => u.status === 'broken'),
+  ];
 
   const nameOf = (u: ToolUnit) => {
     const many = types.some((t) => t.typeId === u.typeId && t.units.length > 1);
@@ -39,145 +41,187 @@ export default function Manager() {
   };
 
   return (
-    <Page refreshing={refreshing} onRefresh={async () => {
-      setRefreshing(true);
-      await refresh();
-      setRefreshing(false);
-    }}>
-      {error && <Notice tone="error" text={error} action="Tekrar dene" onAction={refresh} />}
-      {units.length > 0 && (
-        <Card style={styles.stats}>
-          <Stat count={late.length} label="Geciken" tint={color.red} />
-          <Stat count={problems.length} label="Kayıp, bozuk" tint={color.amber} />
-          <Stat count={out.length} label="Dışarıda" />
-          <Stat count={units.length - out.length - problems.length} label="Atölyede" />
-        </Card>
-      )}
-      <Button kind="plain" icon="account-group-outline" label="Kişiler ve davetler"
-        onPress={() => router.navigate('/manage/people')} />
-      {me.isAdmin && (
-        <Button kind="plain" icon="cog-outline" label="Atölye ayarları"
-          onPress={() => router.navigate('/manage/workshop')} />
-      )}
-      {loading && <Loading />}
-      {!loading && !error && units.length === 0 && (
-        <Empty icon="toolbox-outline" title="Henüz alet yok"
-          text="Ekibini davet et. Liste, alet alındıkça kendiliğinden oluşur." />
-      )}
-      {units.length > 0 && late.length + problems.length === 0 && (
-        <Notice tone="done" text="Geciken, kayıp veya bozuk alet yok." />
-      )}
+    <View style={{ flex: 1 }}>
+      <Tabs.Screen options={{
+        headerRight: () => (
+          <HeaderButtons>
+            <HeaderButton named icon="account-group-outline" label="Kişiler" to="/manage/people" />
+            {me.isAdmin && <HeaderButton icon="cog-outline" label="Atölye ayarları" to="/manage/workshop" />}
+          </HeaderButtons>
+        ),
+      }} />
+      <Page refreshing={refreshing} onRefresh={async () => {
+        setRefreshing(true);
+        await refresh();
+        setRefreshing(false);
+      }}>
+        {error && <Notice tone="error" text={error} action="Tekrar dene" onAction={refresh} />}
+        {loading && <Loading />}
+        {!loading && !error && units.length === 0 && (
+          <>
+            <Empty icon="toolbox-outline" title="Henüz alet yok"
+              text="Ekibini davet et. Liste, alet alındıkça kendiliğinden oluşur." />
+            <Button kind="plain" icon="account-group-outline" label="Kişiler ve davetler"
+              onPress={() => router.navigate('/manage/people')} />
+          </>
+        )}
+        {units.length > 0 && <Status units={units} out={out} />}
 
-      {late.length > 0 && <T v="heading" tint={color.red} style={styles.heading}>{`Geciken (${late.length})`}</T>}
-      {byPerson(late).map((list) => (
-        <LatePerson key={list[0].holderId} list={list} nameOf={nameOf} />
-      ))}
+        {out.length > 0 && <T v="heading" style={styles.heading}>Kimde ne var</T>}
+        {byPerson(out).map((list) => (
+          <Person key={list[0].holderId} list={list} nameOf={nameOf} />
+        ))}
 
-      {problems.length > 0 && (
-        <>
-          <T v="heading" style={styles.heading}>{`Kayıp veya bozuk (${problems.length})`}</T>
-          <Card style={styles.list}>
-            {problems.map((u, i) => (
-              <ToolRow key={u.toolId} tool={u} title={nameOf(u)} line={i > 0} bold
-                detail={u.status === 'lost' ? 'Kayıp' : 'Bozuk'}
-                tint={u.status === 'lost' ? color.red : color.amber} onPress={() => open(u)} />
-            ))}
-          </Card>
-        </>
-      )}
-
-      {onTime.length > 0 && <T v="heading" style={styles.heading}>{`Süresi dolmayan (${onTime.length})`}</T>}
-      {byPerson(onTime).map((list) => (
-        <Person key={list[0].holderId} list={list} nameOf={nameOf} />
-      ))}
-    </Page>
-  );
-}
-
-function Stat({ count, label, tint = color.ink }: { count: number; label: string; tint?: string }) {
-  return (
-    <View accessible accessibilityLabel={`${label}: ${count}`} style={styles.stat}>
-      <T v="title" tint={count ? tint : color.quiet}>{count}</T>
-      <T v="small" tint={color.quiet}>{label}</T>
+        {problems.length > 0 && (
+          <>
+            <T v="heading" style={styles.heading}>Kayıp veya bozuk</T>
+            <Card style={styles.list}>
+              {problems.map((u, i) => (
+                <ToolRow key={u.toolId} tool={u} title={nameOf(u)} line={i > 0} bold
+                  detail={u.status === 'lost' ? 'Kayıp' : 'Bozuk'}
+                  tint={u.status === 'lost' ? color.red : color.amber} onPress={() => open(u)} />
+              ))}
+            </Card>
+          </>
+        )}
+      </Page>
     </View>
   );
 }
 
-type PersonProps = { list: LoanedUnit[]; nameOf: (u: ToolUnit) => string };
-
-function usePersonName(u: LoanedUnit) {
-  const self = useMe().id === u.holderId;
-  return { self, name: self ? `${u.holderName} (sen)` : u.holderName };
+/** Bütün aletlerin durumu: tek cümle, altında payları gösteren çubuk ve sayılar. */
+function Status({ units, out }: { units: ToolUnit[]; out: LoanedUnit[] }) {
+  const late = out.filter(isLate).length;
+  const lost = units.filter((u) => u.status === 'lost').length;
+  const broken = units.filter((u) => u.status === 'broken').length;
+  // Bölünmez boşluk: "1 alet kayıp" satır sonunda ikiye ayrılmasın.
+  const bad = [[late, 'gecikti'], [lost, 'kayıp'], [broken, 'bozuk']]
+    .filter(([count]) => count).map(([count, state]) => `${count}\u00a0alet\u00a0${state}`);
+  const tint = late || lost ? color.red : broken ? color.amber : color.green;
+  const parts = [
+    { count: units.length - out.length - lost - broken, label: 'atölyede', fill: color.green },
+    { count: out.length - late, label: 'dışarıda', fill: color.yellow },
+    { count: late, label: 'geciken', fill: color.red },
+    {
+      count: lost + broken, fill: color.quiet,
+      label: lost && broken ? 'kayıp, bozuk' : lost ? 'kayıp' : 'bozuk',
+    },
+  ].filter((p) => p.count > 0);
+  return (
+    <Card style={styles.status}>
+      <View style={styles.sentence}>
+        <Icon name={bad.length ? 'alert-circle' : 'check-circle'} size={34} tint={tint} />
+        <View style={{ flex: 1 }}>
+          <T v="heading" tint={tint}>{bad.length ? bad.join(', ') : 'Her şey yolunda'}</T>
+          <T v="small" tint={color.quiet}>
+            {bad.length ? `Toplam ${units.length} alet` : 'Geciken, kayıp veya bozuk alet yok'}
+          </T>
+        </View>
+      </View>
+      {/* Aynı bilgi altında yazıyla da var. */}
+      <View style={styles.bar} accessible={false} importantForAccessibility="no-hide-descendants">
+        {parts.map((p) => (
+          <View key={p.label} style={[styles.part, { flexGrow: p.count, backgroundColor: p.fill }]} />
+        ))}
+      </View>
+      <View style={styles.counts}>
+        {parts.map((p) => (
+          <View key={p.label} accessible accessibilityLabel={`${p.count} ${p.label}`} style={styles.count}>
+            <View style={[styles.dot, { backgroundColor: p.fill }]} />
+            <T v="small" tint={color.quiet}>
+              <T style={styles.number}>{p.count}</T>{` ${p.label}`}
+            </T>
+          </View>
+        ))}
+      </View>
+    </Card>
+  );
 }
 
-/** Gecikeni olan kişi: aletleri açık durur, hatırlatma hazır mesajla gider. */
-function LatePerson({ list, nameOf }: PersonProps) {
-  const { self, name } = usePersonName(list[0]);
+/** Bir kişi ve üstündeki aletler. Gecikeni varsa hatırlatma hazır mesajla gider. */
+function Person({ list, nameOf }: { list: LoanedUnit[]; nameOf: (u: ToolUnit) => string }) {
+  const { holderId, holderName } = list[0];
+  const self = useMe().id === holderId;
+  const [expanded, setExpanded] = useState(false);
+  // Liste dönüş zamanına göre sıralı gelir; gecikenler baştadır.
+  const late = list.filter(isLate);
+  const limit = Math.max(SHOWN, late.length);
+  // Tek alet kalıyorsa düğme de aynı yeri kaplar; aletin kendisi görünsün.
+  const shown = expanded || list.length <= limit + 1 ? list : list.slice(0, limit);
+  const hidden = list.length - shown.length;
   const remind = () => Share.share({
     message: [
-      `Merhaba ${list[0].holderName}, ${list.length > 1 ? 'şu aletlerin' : 'şu aletin'} dönüş zamanı geçti:`,
-      ...list.map((u) => `- ${nameOf(u)} (${when(u.dueAt)})`),
+      `Merhaba ${holderName}, ${late.length > 1 ? 'şu aletlerin' : 'şu aletin'} dönüş zamanı geçti:`,
+      ...late.map((u) => `- ${nameOf(u)} (${when(u.dueAt)})`),
       'Geri koyduysan Atölye uygulamasında Bırak düğmesine bas. İşin sürüyorsa süreyi uzat.',
     ].join('\n'),
   }).catch(() => undefined);
   return (
     <Card style={styles.list}>
       <View style={styles.person}>
-        <T v="strong" style={styles.name}>{name}</T>
-        {!self && <Button kind="plain" icon="share-variant" label="Hatırlat" onPress={remind} />}
-      </View>
-      {list.map((u) => (
-        <ToolRow key={u.toolId} tool={u} title={nameOf(u)} line bold tint={color.red}
-          detail={`${remaining(u.dueAt).text}, ${when(u.dueAt)}`} onPress={() => open(u)} />
-      ))}
-    </Card>
-  );
-}
-
-/** Süresi dolmamış aletler kişi başına özetlenir; birden çoksa dokununca açılır. */
-function Person({ list, nameOf }: PersonProps) {
-  const { name } = usePersonName(list[0]);
-  const [expanded, setExpanded] = useState(false);
-  const single = list.length === 1;
-  const next = remaining(list[0].dueAt);
-  const tools = list.map(nameOf).join(', ');
-  const due = `${single ? 'Dönüş' : 'En yakın dönüş'} ${when(list[0].dueAt)}, ${next.text}`;
-  return (
-    <Card style={styles.list}>
-      <Pressable accessibilityRole="button"
-        accessibilityState={single ? undefined : { expanded }}
-        accessibilityLabel={`${name}, ${list.length} alet: ${tools}. ${due}`}
-        onPress={() => (single ? open(list[0]) : setExpanded(!expanded))}
-        style={({ pressed }) => [styles.person, pressed && { opacity: 0.7 }]}>
-        <View style={{ flex: 1 }}>
-          <T v="strong">{`${name}, ${list.length} alet`}</T>
-          {!expanded && <T v="small" numberOfLines={2}>{tools}</T>}
-          <T v="small" tint={URGENCY[next.urgency]}>{due}</T>
+        <View style={[styles.initial, late.length > 0 && { backgroundColor: color.redTint }]}
+          accessible={false} importantForAccessibility="no-hide-descendants">
+          <T v="strong" tint={late.length ? color.red : color.green} allowFontScaling={false}>
+            {holderName.trim().charAt(0).toLocaleUpperCase('tr')}
+          </T>
         </View>
-        <Icon name={single ? 'chevron-right' : expanded ? 'chevron-up' : 'chevron-down'}
-          tint={color.quiet} />
-      </Pressable>
-      {expanded && list.map((u) => {
+        <View style={styles.name}>
+          <T v="strong">{self ? `${holderName} (sen)` : holderName}</T>
+          <T v="small" tint={late.length ? color.red : color.quiet}>
+            {late.length === 0 ? `${list.length} alet`
+              : late.length === list.length ? `${late.length} alet gecikti`
+              : `${list.length} alet, ${late.length} gecikti`}
+          </T>
+        </View>
+        {late.length > 0 && !self && (
+          <Button kind="plain" icon="share-variant" label="Hatırlat" onPress={remind} />
+        )}
+      </View>
+      {shown.map((u) => {
         const left = remaining(u.dueAt);
+        const due = when(u.dueAt);
         return (
           <ToolRow key={u.toolId} tool={u} title={nameOf(u)} line tint={URGENCY[left.urgency]}
-            detail={`${left.text}, ${when(u.dueAt)}`} onPress={() => open(u)} />
+            bold={left.urgency === 'late'} onPress={() => open(u)}
+            detail={left.urgency === 'late' ? `${left.text}, ${due}`
+              : `${due[0].toUpperCase()}${due.slice(1)}, ${left.text}`} />
         );
       })}
+      {(hidden > 0 || expanded) && (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+          onPress={() => setExpanded(!expanded)}
+          style={({ pressed }) => [styles.more, pressed && { opacity: 0.7 }]}>
+          <T v="strong" tint={color.green}>{expanded ? 'Daha az göster' : `${hidden} alet daha göster`}</T>
+        </Pressable>
+      )}
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
   heading: { marginTop: space.s },
-  // Büyük yazıda sığmayan sayı alt satıra geçer.
-  stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.l, rowGap: space.s },
-  stat: { flexGrow: 1 },
+  status: { gap: space.m },
+  sentence: { flexDirection: 'row', alignItems: 'center', gap: space.m },
+  bar: { flexDirection: 'row', gap: 2, height: 12 },
+  // Yüzlerce alet içindeki tek kayıp da çubukta seçilsin.
+  part: { flexBasis: 0, minWidth: 10, borderRadius: 4 },
+  counts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.m, rowGap: space.xs },
+  count: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  number: { fontWeight: '700' },
   list: { paddingVertical: space.xs },
   person: {
-    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s, minHeight: 54,
-    paddingVertical: space.xs,
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.m, minHeight: 54,
+    paddingVertical: space.s,
+  },
+  initial: {
+    width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: color.greenTint,
   },
   // Ad en az bu kadar yer bulamazsa Hatırlat alt satıra iner.
   name: { flexGrow: 1, flexShrink: 1, flexBasis: 120 },
+  more: {
+    minHeight: 48, justifyContent: 'center', borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.line,
+  },
 });
