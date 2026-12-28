@@ -1,5 +1,5 @@
 // Fotoğraftaki aletleri tanıyan çekirdek. Ağ ve veritabanından bağımsızdır,
-// böylece core.test.ts içinde denenebilir.
+// böylece tek başına denenebilir.
 import type Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
