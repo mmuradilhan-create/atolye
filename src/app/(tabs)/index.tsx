@@ -4,7 +4,8 @@ import {
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Button, Empty, Icon, Loading, Notice, Page, T, type IconName } from '@/components/ui';
+import { FirstSteps } from '@/components/photo-examples';
+import { Button, Icon, Loading, Notice, Page, T, type IconName } from '@/components/ui';
 import { LoanRow } from '@/components/unit-row';
 import { remaining } from '@/lib/dates';
 import type { LoanedUnit } from '@/lib/types';
@@ -53,20 +54,19 @@ export default function Home() {
           <Notice tone="error" text={error} action={refreshing ? 'Deneniyor' : 'Tekrar dene'} onAction={pull} />
         )}
         {loading && <Loading />}
-        {!loading && !error && mine.length === 0 && (units.length > 0 ? (
-          <Empty icon="toolbox-outline" title="Üstünde alet yok"
-            text="Atölyeden alet alırken Al düğmesine bas ve fotoğrafını çek. Geri koyarken Bırak düğmesine bas." />
-        ) : (
+        {!loading && !error && mine.length === 0 && <FirstSteps />}
+        {!loading && !error && units.length === 0 && (
           <>
-            <Empty icon="toolbox-outline" title="Atölyede kayıtlı alet yok"
-              text="Listeyi önceden girmek gerekmez. Alet alırken Al düğmesine bas ve fotoğrafını çek. Alet, adıyla listeye eklenir." />
+            <T tint={color.quiet}>
+              Atölyede henüz kayıtlı alet yok. Listeyi önceden girmek gerekmez, alet alındıkça oluşur.
+            </T>
             <Button kind="plain" icon="help-circle-outline" label="Yardım" onPress={() => router.navigate('/help')} />
             {me.role === 'manager' && (
               <Button kind="plain" icon="account-group-outline" label="Kişiler ve davetler"
                 onPress={() => router.navigate('/manage/people')} />
             )}
           </>
-        ))}
+        )}
         {groups(mine).map(({ title, late, list }) => (
           <Fragment key={title}>
             <T v="heading" tint={late ? color.red : color.ink}>{`${title} (${list.length})`}</T>

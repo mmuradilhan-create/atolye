@@ -13,12 +13,6 @@ import { Button, Card, Choice, Field, Notice, T } from './ui';
 
 const LIMIT = 5;
 
-/** Ölçü birinde ada yazılmış, ötekinde ayrı duruyor: "Matkap 18V" ile "Matkap" + "18 V". */
-export function findTwin(type: ToolType, types: ToolType[]): ToolType | undefined {
-  const key = foldText(fullName(type));
-  return types.find((t) => t.typeId !== type.typeId && foldText(fullName(t)) === key);
-}
-
 const wordsOf = (t: ToolType) =>
   fullName(t).split(/\s+/).flatMap((w) => foldText(w).match(/\d+|[a-z]+/g) ?? []);
 const numbersOf = (words: string[]) => words.filter((w) => /\d/.test(w)).sort().join(' ');
@@ -39,15 +33,14 @@ export function findSimilar(type: ToolType, types: ToolType[]): ToolType[] {
 /** Aynı aletin öteki kaydını buldurur, sonra onaylatır. */
 export function MergeTool({ type, onMerged }: { type: ToolType; onMerged: (typeId: string) => void }) {
   const { types } = useTools();
-  const twin = findTwin(type, types);
   const [query, setQuery] = useState('');
-  const [picked, setPicked] = useState<string | null>(twin?.typeId ?? null);
+  const [picked, setPicked] = useState<string | null>(null);
   const other = types.find((t) => t.typeId === picked);
 
   if (other) {
     return (
       <View style={{ gap: space.s }}>
-        <T v="heading">{other === twin ? 'Bu alet iki ayrı kayıtta duruyor' : 'Başka kayıtla birleştir'}</T>
+        <T v="heading">Başka kayıtla birleştir</T>
         <MergeConfirm key={other.typeId} type={type} other={other} onMerged={onMerged}
           onCancel={() => setPicked(null)} />
       </View>
@@ -90,7 +83,6 @@ export function MergeConfirm({ type, other, keepOther = false, onMerged, onCance
   const [keep, drop] = keepId === type.typeId ? [type, other] : [other, type];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ask = !keepOther && foldText(fullName(type)) !== foldText(fullName(other));
 
   const submit = async () => {
     setBusy(true);
@@ -116,7 +108,7 @@ export function MergeConfirm({ type, other, keepOther = false, onMerged, onCance
           </View>
         ))}
       </View>
-      {ask && (
+      {!keepOther && (
         <View style={{ gap: space.s }} accessibilityRole="radiogroup">
           <T v="strong">Hangi ad kalsın?</T>
           {[type, other].map((t) => (

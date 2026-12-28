@@ -10,21 +10,20 @@ import { Icon, T } from './ui';
 
 export const URGENCY = { ok: color.quiet, soon: color.amber, late: color.red } as const;
 
-/** Ödünçteki bir alet: ana ekranda ve sorumlu ekranında aynı satır. */
-export function LoanRow({ unit, showHolder = false }: { unit: LoanedUnit; showHolder?: boolean }) {
+/** Ana ekranda, üstümdeki bir alet. */
+export function LoanRow({ unit }: { unit: LoanedUnit }) {
   const left = remaining(unit.dueAt);
   const name = fullName(unit);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${name}, ${showHolder ? `${unit.holderName}, ` : ''}${left.text}, dönüş ${when(unit.dueAt)}`}
+      accessibilityLabel={`${name}, ${left.text}, dönüş ${when(unit.dueAt)}`}
       onPress={() => router.navigate({ pathname: '/tool/[id]', params: { id: unit.toolId } })}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.8 }]}
     >
       <ToolPhoto path={unit.photoPath} category={unit.category} />
       <View style={{ flex: 1, gap: 2 }}>
         <T v="strong">{name}</T>
-        {showHolder && <T v="small">{unit.holderName}</T>}
         <View style={styles.due}>
           <T v={left.urgency === 'ok' ? 'body' : 'strong'} tint={URGENCY[left.urgency]}>
             {left.urgency !== 'ok' && (

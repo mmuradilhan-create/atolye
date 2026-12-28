@@ -24,6 +24,7 @@ test('ad eşleştirme büyük harf, boşluk ve Türkçe karaktere takılmaz ama 
   assert.equal(typeKey('Avuç Taşlama', '115 mm'), typeKey(' avuc TASLAMA', '115MM'));
   assert.equal(typeKey('Tornavida', null), typeKey('TORNAVIDA', ''));
   assert.equal(typeKey('Tornavida', null), typeKey('TORNAVİDA', ''));
+  assert.equal(typeKey('Matkap 18V', null), typeKey('Matkap', '18 V'));
   assert.notEqual(typeKey('Anahtar', '13 mm'), typeKey('Anahtar', '14 mm'));
   assert.notEqual(typeKey('Lokma', '1/2'), typeKey('Lokma', '12'));
   const types = groupTypes([{ ...unit('a', 'available'), name: 'Kombine anahtar', size: '13 mm' }]);

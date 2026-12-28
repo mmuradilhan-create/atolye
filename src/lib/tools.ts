@@ -11,8 +11,9 @@ export function foldText(text: string): string {
   return plain(text).replace(/\s+/g, '');
 }
 
+/** Veritabanındaki public.type_key ile aynı: ölçü ada da yazılsa aynı alettir. */
 export function typeKey(name: string, size: string | null): string {
-  return `${foldText(name)}|${foldText(size ?? '')}`;
+  return foldText(name + (size ?? ''));
 }
 
 export function fullName(t: { name: string; size: string | null }): string {

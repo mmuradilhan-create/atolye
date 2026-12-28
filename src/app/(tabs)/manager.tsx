@@ -2,7 +2,6 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
 
-import { findTwin } from '@/components/merge-tool';
 import { ToolRow } from '@/components/tool-row';
 import { URGENCY } from '@/components/unit-row';
 import { Button, Card, Empty, Icon, Loading, Notice, Page, T } from '@/components/ui';
@@ -32,11 +31,6 @@ export default function Manager() {
   const lost = units.filter((u) => u.status === 'lost');
   const broken = units.filter((u) => u.status === 'broken');
   const problems = [...lost, ...broken];
-  // Her çift bir kez görünsün: eşi listede kendinden sonra gelenler.
-  const twins = types.filter((t, i) => {
-    const twin = findTwin(t, types);
-    return twin && types.indexOf(twin) > i;
-  });
 
   const nameOf = (u: ToolUnit) => {
     const many = types.some((t) => t.typeId === u.typeId && t.units.length > 1);
@@ -82,21 +76,6 @@ export default function Manager() {
               <ToolRow key={u.toolId} tool={u} title={nameOf(u)} line={i > 0} bold
                 detail={u.status === 'lost' ? 'Kayıp' : 'Bozuk'}
                 tint={u.status === 'lost' ? color.red : color.amber} onPress={() => open(u)} />
-            ))}
-          </Card>
-        </>
-      )}
-
-      {twins.length > 0 && (
-        <>
-          <T v="heading">{`İki kez kaydolmuş (${twins.length})`}</T>
-          <Card style={styles.list}>
-            {twins.map((t, i) => (
-              <ToolRow key={t.typeId} tool={t} title={fullName(t)} line={i > 0}
-                detail="Aynı alet iki ayrı kayıtta. Bak ve birleştir."
-                onPress={() => router.push({
-                  pathname: '/manage/type', params: { id: t.units[0].toolId },
-                })} />
             ))}
           </Card>
         </>

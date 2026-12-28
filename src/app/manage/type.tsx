@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
-import { findTwin, MergeConfirm, MergeTool } from '@/components/merge-tool';
+import { MergeConfirm, MergeTool } from '@/components/merge-tool';
 import { ToolPhoto } from '@/components/tool-photo';
 import { Button, Card, Chip, Empty, Field, Loading, Notice, Page, T } from '@/components/ui';
 import { backend } from '@/lib/backend';
@@ -64,13 +64,9 @@ function Form({ unit, type, onMerged }: {
   const changed = name.trim() !== type.name || (size.trim() || null) !== type.size
     || category !== type.category;
   const categories = [...new Set<string>([...CATEGORIES, type.category])];
-  const twin = findTwin(type, types);
-  const merge = <MergeTool type={type} onMerged={onMerged} />;
 
   return (
     <Page keyboardGap={240}>
-      {twin && merge}
-      {twin && <T v="heading" style={styles.section}>Adı düzelt</T>}
       {type.units.length > 1 && (
         <T v="small" tint={color.quiet}>{`Bu aletten ${type.units.length} tane var. Değişiklik hepsini etkiler.`}</T>
       )}
@@ -97,7 +93,7 @@ function Form({ unit, type, onMerged }: {
           disabled={!changed || name.trim().length < 2} onPress={save} />
       )}
 
-      {!twin && !same && <View style={styles.section}>{merge}</View>}
+      {!same && <View style={styles.section}><MergeTool type={type} onMerged={onMerged} /></View>}
 
       <View style={[styles.section, { gap: space.s }]}>
         <T v="heading">Listeden kaldır</T>
