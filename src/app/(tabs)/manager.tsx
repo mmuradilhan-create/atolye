@@ -144,7 +144,7 @@ function Person({ list, nameOf }: { list: LoanedUnit[]; nameOf: (u: ToolUnit) =>
   const self = useMe().id === holderId;
   const [expanded, setExpanded] = useState(false);
   // Ad en az bu kadar yer bulamazsa Hatırlat alt satıra iner. Yazı büyüdükçe adın yeri de büyür,
-  // yoksa kelime ortadan bölünür.
+  // yoksa kelime ortadan bölünür. flexBasis yetmez: iPhone satırı bölmek yerine adı sıkıştırır.
   const nameWidth = 120 * Math.min(Math.max(useWindowDimensions().fontScale, 1), 1.8);
   // Liste dönüş zamanına göre sıralı gelir; gecikenler baştadır.
   const late = list.filter(isLate);
@@ -168,7 +168,7 @@ function Person({ list, nameOf }: { list: LoanedUnit[]; nameOf: (u: ToolUnit) =>
             {holderName.trim().charAt(0).toLocaleUpperCase('tr')}
           </T>
         </View>
-        <View style={[styles.name, { flexBasis: nameWidth }]}>
+        <View style={[styles.name, { minWidth: nameWidth }]}>
           <T v="strong">{self ? `${holderName} (sen)` : holderName}</T>
           <T v="small" tint={late.length ? color.red : color.quiet}>
             {late.length === 0 ? `${list.length} alet`
@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
     width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
     backgroundColor: color.greenTint,
   },
-  name: { flexGrow: 1, flexShrink: 1 },
+  name: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   more: {
     minHeight: 48, justifyContent: 'center', borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.line,
