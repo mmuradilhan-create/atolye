@@ -14,13 +14,14 @@ import { color } from '@/theme';
 
 export default function Due() {
   const me = useMe();
-  const { types, refresh } = useTools();
+  const { types, loading, refresh } = useTools();
   const { items, save } = useDraft();
   const [due, setDue] = useState<Date | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const planned = planItems(items, types, me.id);
-  const ready = planned.length > 0 && planned.every((p) => p.selected);
+  // Liste gelmeden kaydedilirse kayıtlı alet yeni sanılır.
+  const ready = !loading && planned.length > 0 && planned.every((p) => p.selected);
 
   const submit = async () => {
     if (!due) return;

@@ -25,7 +25,7 @@ export const HELP: HelpGroup[] = [
         steps: [
           'Aletleri yan yana koy.',
           '*Bendekiler* ekranında *Al* düğmesine bas, tek fotoğraf çek.',
-          'Çıkan listeye bak. Adı yanlışsa *Düzelt*, eksikse *Alet ekle*, fazlaysa çarpıya bas.',
+          'Çıkan listeye bak. Adı yanlışsa *Düzelt*, eksikse *Alet ekle*, fazlaysa çarpıya bas. *Soruyu cevapla* çıkarsa ona bas.',
           '*Devam* düğmesine bas, geri getireceğin zamanı seç.',
           '*Kaydet* düğmesine bas. Aletler artık senin üstünde.',
         ],
@@ -59,16 +59,21 @@ export const HELP: HelpGroup[] = [
       {
         title: 'Aleti yanlış tanıdı',
         points: [
-          { title: 'Kaydetmediysen', text: 'Aletin altındaki *Düzelt* yazısına bas. Doğru adı yaz ya da *Listeden seç* altında çıkana dokun.' },
+          { title: 'Kaydetmediysen', text: 'Aletin altındaki *Düzelt* yazısına bas. Doğru adı yaz ya da altta önerilen adlardan birine dokun.' },
           { title: 'Kaydettiysen', text: 'Sorumluya söyle, kaydı o düzeltir.' },
         ],
+      },
+      {
+        title: 'Aletlerin tanınması uzun sürüyor',
+        lead: 'Genelde birkaç saniye sürer. Uzarsa *Beklemeden elle ekle* düğmesi çıkar, ona basıp adını kendin yaz. Bağlantı koptuysa *Tekrar dene* aynı fotoğrafı yeniden gönderir.',
       },
       {
         title: 'Aldığımdan az alet çıktı',
         photos: 'take',
         points: [
           { text: 'Aletleri yan yana, aralarında boşluk kalacak şekilde koy ve *Yeniden çek* düğmesine bas. Liste yeni fotoğrafla baştan oluşur.' },
-          { text: 'Yine çıkmazsa ya da hiç alet tanınmazsa *Alet ekle* düğmesine bas ve adını yaz.' },
+          { text: 'Yine çıkmazsa ya da hiç alet tanınmazsa *Alet ekle* düğmesine bas ve adını yaz. Ölçüyü adın yanına yazabilirsin.' },
+          { text: 'Yanlışlıkla çıkardığın aleti *Geri al* ile getirirsin.' },
           { text: 'Aletler tek fotoğrafa sığmıyorsa sığanları kaydet, kalanlar için yeniden *Al* düğmesine bas.' },
         ],
       },
@@ -76,7 +81,8 @@ export const HELP: HelpGroup[] = [
         title: '“Elindeki hangisi?” diye soruyor',
         lead: 'Bu aletin kayıtlı olanları atölyede görünmüyor. Sana uyanı seç:',
         points: [
-          { title: 'Ondan devraldım', text: 'Aleti o kişiden aldın. Kayıt sana geçer.' },
+          { title: 'Devraldım', text: 'Aleti adı yazan kişiden aldın. Kayıt sana geçer.' },
+          { title: 'Zaten üstümde olan', text: 'Alet zaten sende kayıtlı. İkinci kez kaydedilmez.' },
           { title: 'Yeni bir tane', text: 'Aynı aletten bir tane daha varmış, ilk kez kaydediliyor.' },
           { title: 'Kayıp olanı buldum', text: 'Kayıp görünen alet elinde.' },
           { title: 'Bozuk olanı aldım', text: 'Bozuk görünen aleti aldın.' },
@@ -85,7 +91,7 @@ export const HELP: HelpGroup[] = [
       },
       {
         title: 'Aleti arkadaşımdan aldım',
-        lead: '*Al* ile fotoğrafını çek ve *Ondan devraldım* seçeneğine bas. Kayıt senin üstüne geçer.',
+        lead: '*Al* ile fotoğrafını çek ve arkadaşının adı yazan *Devraldım* seçeneğine bas. Kayıt senin üstüne geçer.',
         note: 'Seçenek görünmüyorsa aletin altındaki *Düzelt* yazısına bas, orada çıkar.',
       },
       {

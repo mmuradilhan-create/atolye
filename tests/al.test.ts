@@ -49,7 +49,7 @@ test('ölçü hangi kutuya yazılırsa yazılsın kayıtlı alet bulunur', () =>
 });
 
 test('iki yazılış da listedeyse birebir olan seçilir', () => {
-  const types = [type('Düz tornavida 0.8x4', null), type('Düz tornavida', '0.8x4')];
-  assert.equal(findType('düz tornavida', '0.8x4', types)?.size, '0.8x4');
-  assert.equal(findType('düz tornavida 0.8x4', null, types)?.size, null);
+  const types = [type('Kombine anahtar', '13 mm'), type('Kombine anahtar', '13')];
+  assert.equal(findType('kombine anahtar 13mm', null, types)?.size, '13 mm');
+  assert.equal(findType('kombine anahtar 13', null, types)?.size, '13');
 });

@@ -29,7 +29,7 @@ Atölyedeki kayıtlı aletlerin kaybolmasını önlemek. Her aletin o anda kimde
 |---|---|
 | Tanıma çalışmadı | Aletler elle eklenir, işlem durmaz |
 | Alet listede yok | Yeni alet olarak eklenir |
-| Kayıtlıların hepsi dışarıda | "Ondan devraldım" mı, "Yeni bir tane" mi diye sorar |
+| Kayıtlıların hepsi dışarıda | "Devraldım" mı, "Yeni bir tane" mi diye sorar |
 | Aynı alet iki adla kaydoldu | Sorumlu kayıtları birleştirir |
 | İş uzadı | Kullanıcı süreyi uzatır, geçmişte görünür |
 | Alet kayıp veya bozuk | Kullanıcı bildirir, sorumlunun listesine düşer |
