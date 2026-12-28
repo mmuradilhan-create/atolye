@@ -68,7 +68,7 @@ export const HELP: HelpSection[] = [
     title: 'Fotoğraflar ve gizlilik',
     lead: 'Kayıtlar ve fotoğraflar atölyenin kendi kapalı hesabında durur. Yalnızca davet edilen ekip üyeleri görebilir.',
     points: [
-      { text: 'Aletlerin tanınması için fotoğrafın küçültülmüş hali Claude adlı yapay zekâya gönderilir. Yanında yalnızca kayıtlı alet adları gider; kişi adı, e-posta ve konum bilgisi gitmez. Fotoğraf orada en fazla 30 gün geçici olarak saklanabilir. Kötüye kullanım şüphesi ve yasal zorunluluk bunun istisnasıdır.' },
+      { text: 'Alırken ve bırakırken çekilen fotoğrafların küçültülmüş hali, aletlerin tanınması için Claude adlı yapay zekâya gönderilir. Yanında yalnızca kayıtlı alet adları gider; kişi adı, e-posta ve konum bilgisi gitmez. Fotoğraf orada en fazla 30 gün geçici olarak saklanabilir. Kötüye kullanım şüphesi ve yasal zorunluluk bunun istisnasıdır.' },
     ],
     note: 'Fotoğraf çekerken kadraja insan girmemesine dikkat et.',
   },
