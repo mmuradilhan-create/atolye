@@ -346,6 +346,8 @@ test('tanıma başarısız olursa anlaşılır hata döner', async () => {
   reply = () => ({ status: 401, body: { type: 'error', error: { type: 'authentication_error', message: 'gizli' } } });
   assert.deepEqual(await call(ali.db), [502, 'recognition_failed']);
   assert.deepEqual(await call(ali.db, { ...body, width: 4000 }), [400, 'photo_invalid']);
+  // Kenarı sınırda ama alanı büyük: API'de küçülür ve kutular kayardı.
+  assert.deepEqual(await call(ali.db, { ...body, width: 2576, height: 2576 }), [400, 'photo_invalid']);
   assert.deepEqual(await call(anon()), [401, 'not_member']);
 });
 

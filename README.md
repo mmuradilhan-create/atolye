@@ -56,6 +56,7 @@ Gerekenler: bir Supabase projesi ve bir Claude API anahtarı (Claude Console).
 Anthropic'in modeller sayfasındadır. Model değiştirmek için ayarı yeniden gönder, uygulamayı güncellemek gerekmez.
 
 - Karar: en iyi tanıyan Opus modeli kullanılır, sağlayıcıdaki geçici saklama (30 gün) kabul edilmiştir.
+- Seçilen model fotoğrafı uzun kenarı 2576 piksele kadar küçültmeden okumalıdır; yoksa kesilen parçalar kayar.
 - Gönderilenler: küçültülmüş fotoğraf ve kayıtlı alet adları. Kişi adı, e-posta ve konum gönderilmez.
 - `recognitions` tablosunda önerilen ve onaylanan aletler durur; doğruluk buradan ölçülür.
 - Kişi başına günde 80 tanıma sınırı vardır (`supabase/functions/recognize/index.ts`).
