@@ -106,6 +106,8 @@ create unique index tool_types_key
   on public.tool_types (workshop_id, public.type_key(name, size));
 create unique index profiles_one_admin on public.profiles (workshop_id) where is_admin;
 -- Bağlantı koparsa telefon aynı kaydı yeniden gönderir; aynı fotoğrafla ikinci alış yazılmaz.
+-- request: ilk gönderilenin özeti, liste bu arada değiştiyse fark edilsin diye.
+alter table public.checkouts add column request text;
 create unique index checkouts_photo on public.checkouts (photo_path);
 create index recognitions_by_workshop on public.recognitions (workshop_id, created_at desc);
 
@@ -122,8 +124,11 @@ alter policy "ekip okur" on public.tools using (workshop_id = (select public.my_
 alter policy "ekip okur" on public.checkouts using (workshop_id = (select public.my_workshop()));
 alter policy "ekip okur" on public.loans using (workshop_id = (select public.my_workshop()));
 alter policy "ekip okur" on public.tool_events using (workshop_id = (select public.my_workshop()));
+-- Sorumlu davetinin kodunu gören onunla hesap açabilir; onu yalnızca admin görür.
 alter policy "sorumlu okur" on public.invites
-  using ((select public.is_manager()) and workshop_id = (select public.my_workshop()));
+  using ((select public.is_manager()) and workshop_id = (select public.my_workshop())
+    and created_at > now() - interval '14 days'
+    and (role = 'member' or (select public.is_admin())));
 alter policy "sorumlu okur" on public.recognitions
   using ((select public.is_manager()) and workshop_id = (select public.my_workshop()));
 
@@ -169,6 +174,7 @@ begin
      where email = lower(new.email)
        and used_at is null
        and code = upper(btrim(coalesce(v_meta ->> 'invite_code', '')))
+       and created_at > now() - interval '14 days'
     returning * into v_invite;
     if not found then perform public.fail('invite_invalid'); end if;
   end if;
@@ -204,7 +210,12 @@ declare
   v_email text := lower(btrim(p_email));
   v_code text := public.new_invite_code();
 begin
-  if p_role <> 'member' then perform public.require_admin(); end if;
+  if p_role <> 'member' or exists (
+    select 1 from public.invites
+     where email = v_email and workshop_id = public.my_workshop() and role <> 'member'
+       and used_at is null) then
+    perform public.require_admin();
+  end if;
   if v_email not like '%_@_%._%' then perform public.fail('email_invalid'); end if;
   if length(btrim(p_full_name)) < 2 then perform public.fail('name_invalid'); end if;
   if exists (select 1 from auth.users where lower(email) = v_email) then
@@ -223,7 +234,8 @@ language plpgsql security definer set search_path = '' as $$
 begin
   perform public.require_manager();
   delete from public.invites
-   where email = lower(btrim(p_email)) and workshop_id = public.my_workshop() and used_at is null;
+   where email = lower(btrim(p_email)) and workshop_id = public.my_workshop() and used_at is null
+     and (role = 'member' or public.is_admin());
 end $$;
 
 create or replace function public.set_member(
@@ -275,21 +287,26 @@ declare
   v_tool uuid;
   v_old public.loans;
   v_size text;
+  v_request text := md5(concat(p_due_at, p_items));
 begin
   if p_due_at is null or p_due_at <= now() or p_due_at > now() + interval '1 year' then
     perform public.fail('due_invalid');
   end if;
   if jsonb_typeof(p_items) is distinct from 'array'
-     or jsonb_array_length(p_items) not between 1 and 50 then
+     or jsonb_array_length(p_items) not between 1 and 50
+     or length(p_items::text) > 100000 then
     perform public.fail('items_invalid');
   end if;
   perform public.check_photo(p_photo_path, v_user);
 
-  insert into public.checkouts (user_id, photo_path) values (v_user, p_photo_path)
+  insert into public.checkouts (user_id, photo_path, request)
+  values (v_user, p_photo_path, v_request)
   on conflict (photo_path) do nothing returning id into v_checkout;
   if v_checkout is null then
     -- Önceki denemenin cevabı telefona ulaşmamış; kayıt tamam.
-    select id into v_checkout from public.checkouts where photo_path = p_photo_path;
+    select id into v_checkout from public.checkouts
+     where photo_path = p_photo_path and request = v_request;
+    if not found then perform public.fail('already_saved'); end if;
     return v_checkout;
   end if;
 
@@ -324,6 +341,10 @@ begin
       if length(btrim(coalesce(v_item ->> 'name', ''))) not between 2 and 80
          or length(v_size) > 40 then
         perform public.fail('name_invalid');
+      end if;
+      -- Bütün liste her tanımada Claude'a gider; biri onu sınırsız büyütemesin.
+      if (select count(*) from public.tool_types where workshop_id = v_workshop) >= 1000 then
+        perform public.fail('list_full');
       end if;
       insert into public.tool_types (name, size, category, created_by)
       values (btrim(v_item ->> 'name'), v_size,
@@ -372,8 +393,12 @@ declare
 begin
   if coalesce(cardinality(p_loan_ids), 0) = 0 then perform public.fail('items_invalid'); end if;
   perform public.check_photo(p_photo_path, v_user);
-  select result into v_check from public.recognitions
-   where id = p_check_id and user_id = v_user and kind = 'return';
+  -- Telefonun söylediği kontrolden sonra bir tane daha yapıldıysa o geçerlidir; işine gelen seçilemez.
+  select r.result into v_check from public.recognitions r
+   where r.user_id = v_user and r.kind = 'return' and r.result is not null
+     and r.created_at >= (select c.created_at from public.recognitions c
+                           where c.id = p_check_id and c.user_id = v_user and c.kind = 'return')
+   order by r.created_at desc limit 1;
   for v_loan in
     select * from public.loans
      where id = any (p_loan_ids) and workshop_id = public.my_workshop() and ended_at is null
@@ -390,10 +415,12 @@ begin
     select case
              when c ->> 'seen' = 'no' then 'Bırakma fotoğrafında görünmüyordu'
              when c ->> 'missing' is not null then 'Fotoğrafta eksik görünen: ' || (c ->> 'missing')
+             when c ->> 'seen' = 'unsure' then 'Bırakma fotoğrafında net görünmüyordu'
            end
       into v_note
       from jsonb_array_elements(coalesce(v_check, '[]')) c
      where c ->> 'loan_id' = v_loan.id::text;
+    if not found then v_note := 'Fotoğraf kontrol edilmeden bırakıldı'; end if;
     insert into public.tool_events (tool_id, actor_id, kind, photo_path, note)
     values (v_loan.tool_id, v_user, 'returned', p_photo_path, v_note);
     v_count := v_count + 1;
@@ -520,5 +547,6 @@ revoke all on public.workshops, public.app_settings from anon, authenticated;
 grant select on public.workshops to authenticated;
 revoke all on function public.my_workshop(), public.workshop_signup_open(),
   public.rename_workshop(text) from public, anon, authenticated;
-grant execute on function public.my_workshop(), public.rename_workshop(text) to authenticated;
+grant execute on function public.my_workshop(), public.is_admin(), public.rename_workshop(text)
+  to authenticated;
 grant execute on function public.workshop_signup_open() to anon, authenticated;

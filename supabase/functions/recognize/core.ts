@@ -3,7 +3,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { CATEGORIES } from "../_shared/categories.ts";
-import { parseAnswer } from "../_shared/claude.ts";
+import { oneLine, parseAnswer } from "../_shared/claude.ts";
 import { type Box, imageBlock, type Photo, toBox } from "../_shared/photo.ts";
 
 export type CatalogType = {
@@ -80,7 +80,7 @@ export function buildRequest(
   catalog: CatalogType[],
 ): Anthropic.MessageCreateParamsNonStreaming {
   const list = catalog.length === 0 ? "(liste henüz boş)" : catalog
-    .map((t, i) => `${i + 1}. ${t.name}${t.size ? ` | ${t.size}` : ""} | ${t.category}`)
+    .map((t, i) => oneLine(`${i + 1}. ${t.name}${t.size ? ` | ${t.size}` : ""} | ${t.category}`))
     .join("\n");
   return {
     model,

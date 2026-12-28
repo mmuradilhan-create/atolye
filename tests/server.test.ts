@@ -154,6 +154,37 @@ test('davetsiz veya yanlış kodla hesap açılamaz, kod ikinci kez kullanılama
   }
 });
 
+test('davet kodu 14 gün geçerlidir, yenilenince yeniden kullanılır', async () => {
+  const p_email = `gec-${run}@example.com`;
+  const invite = () => boss.db.rpc('create_invite', { p_email, p_full_name: 'Geç', p_role: 'member' });
+  const { data: old } = await invite();
+  sql(`update public.invites set created_at = now() - interval '15 days' where email = '${p_email}'`);
+  const { error } = await anon().auth.signUp({
+    email: p_email, password: 'sifre123', options: { data: { invite_code: old } },
+  });
+  assert.ok(error);
+  await join(p_email, (await invite()).data);
+});
+
+test('her tablo atölyeye göre süzülür, çağrılabilen işlevler bellidir', () => {
+  assert.equal(sql(`select string_agg(c.relname, ',') from pg_class c
+    where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and (not c.relrowsecurity
+      or exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname
+                  and p.qual not like '%my_workshop()%'))`), '');
+  assert.equal(sql(`select string_agg(relname, ',') from pg_class
+    where relnamespace = 'public'::regnamespace and relkind = 'v'
+      and not coalesce(reloptions @> '{security_invoker=true}', false)`), '');
+  const callable = (role: string) => sql(`select string_agg(distinct proname, ' ' order by proname)
+    from pg_proc where pronamespace = 'public'::regnamespace
+      and has_function_privilege('${role}', oid, 'execute')`);
+  assert.equal(callable('anon'), 'workshop_signup_open');
+  assert.equal(callable('authenticated'), [
+    'cancel_invite', 'create_invite', 'extend_loan', 'is_admin', 'is_manager', 'is_member',
+    'merge_tool_types', 'my_workshop', 'remove_tool', 'rename_workshop', 'report_tool', 'restore_tool',
+    'return_tools', 'set_member', 'take_tools', 'update_tool_type', 'workshop_signup_open',
+  ].join(' '));
+});
+
 test('giriş yapmayan hiçbir şey göremez', async () => {
   const db = anon();
   for (const table of ['profiles', 'tool_overview', 'loans', 'invites', 'recognitions']) {
@@ -310,6 +341,9 @@ test('cevabı ulaşmayan kayıt yeniden gönderilince ikinci kez yazılmaz', asy
   assert.deepEqual([ilk.error, ikinci.error], [null, null]);
   assert.equal(ilk.data, ikinci.data);
   assert.equal((await units(ali, n)).length, 1);
+  // Liste bu arada değiştiyse "kaydedildi" denmez, yeni alet sessizce kaybolmasın.
+  const more = [...args.p_items, { kind: 'new_type', name: name('Unutulan'), category: 'x1' }];
+  assert.equal((await ali.db.rpc('take_tools', { ...args, p_items: more })).error?.message, 'already_saved');
 
   const loan = (await units(ali, n))[0].loan_id;
   const back = { p_loan_ids: [loan], p_photo_path: await photo(ali) };
@@ -444,12 +478,53 @@ test('bırakma kontrolü: görünmeyen alet söylenir, yine de bırakılırsa ge
   };
   assert.deepEqual(await note(yok), ['Bırakma fotoğrafında görünmüyordu']);
   assert.deepEqual(await note(takim), ['Fotoğrafta eksik görünen: 10 mm lokma']);
-  assert.deepEqual(await note(pense), [null]);
+  assert.deepEqual(await note(pense), ['Bırakma fotoğrafında net görünmüyordu']);
 
   // Eski sürüm uygulama iki parametreyle çağırır.
   await take(ali, [{ kind: 'existing', type_id: (await units(ali, yok))[0].type_id }]);
   assert.equal((await ali.db.rpc('return_tools',
     { p_loan_ids: [await loan(yok)], p_photo_path: await photo(ali) })).error, null);
+  assert.equal((await note(yok)).at(-1), 'Fotoğraf kontrol edilmeden bırakıldı');
+
+  // İki kontrolden işine geleni gönderemez, sonuncusu geçerlidir.
+  await take(ali, [{ kind: 'existing', type_id: (await units(ali, yok))[0].type_id }]);
+  const son = await loan(yok);
+  const seen = async (value: string) => {
+    reply = answer([{ no: 1, seen: value, missing: null, box: { x1: 1, y1: 1, x2: 90, y2: 90 } }]);
+    return (await ali.db.functions.invoke('check-return', { body: { ...body, loanIds: [son] } })).data.checkId;
+  };
+  const iyi = await seen('yes');
+  await seen('no');
+  assert.equal((await back([son], iyi)).error, null);
+  assert.equal((await note(yok)).at(-1), 'Bırakma fotoğrafında görünmüyordu');
+});
+
+test('tanıma sınırı aynı anda gelen isteklerle aşılamaz', async () => {
+  reply = answer([]);
+  let asked = 0;
+  const count = () => { asked++; };
+  claude.on('request', count);
+  const body = { base64: JPEG.toString('base64'), width: 1000, height: 600 };
+  const burst = async (u: User, n: number) => {
+    const all = await Promise.all(Array.from({ length: n }, async () => {
+      const { error } = await u.db.functions.invoke('recognize', { body });
+      return error ? (await error.context.json()).error : 'ok';
+    }));
+    return { ok: all.filter((r) => r === 'ok').length, rest: [...new Set(all.filter((r) => r !== 'ok'))] };
+  };
+  sql(`insert into public.recognitions (user_id, workshop_id, kind)
+       select id, workshop_id, 'take' from public.profiles, generate_series(1, 75) where id = '${veli.id}'`);
+  assert.deepEqual(await burst(veli, 15), { ok: 5, rest: ['daily_limit'] });
+
+  // Aylık sınır atölyenindir; dolunca başkası da soramaz.
+  const month = Number(sql(`select count(*) from public.recognitions where workshop_id =
+    (select workshop_id from public.profiles where id = '${ali.id}')`));
+  sql(`update public.workshops set monthly_photos = ${month + 2}
+       where id = (select workshop_id from public.profiles where id = '${ali.id}')`);
+  assert.deepEqual(await burst(ali, 6), { ok: 2, rest: ['monthly_limit'] });
+  claude.off('request', count);
+  assert.equal(asked, 7, 'reddedilen istek Claude\'a gitmez');
+  sql('update public.workshops set monthly_photos = 1500');
 });
 
 test('ana fotoğraf en son çekilenden yenilenir, parça yoksa eskisi kalır', async () => {
@@ -496,6 +571,15 @@ test('rol, hesap ve şifre yalnızca adminde; diğer sorumlu yalnızca kullanıc
     { p_email: `yeni-${run}@example.com`, p_full_name: 'Yeni', p_role: role })).error?.message;
   assert.equal(await invite('manager'), 'not_admin');
   assert.equal(await invite('member'), undefined);
+
+  // Sorumlu davetinin kodunu başka sorumlu göremez, davete dokunamaz.
+  const gizli = { p_email: `gizli-${run}@example.com`, p_full_name: 'Gizli', p_role: 'manager' };
+  assert.equal((await boss.db.rpc('create_invite', gizli)).error, null);
+  const sees = async (u: User) => (await u.db.from('invites').select('code').eq('email', gizli.p_email)).data!.length;
+  assert.deepEqual([await sees(usta), await sees(boss)], [0, 1]);
+  assert.equal((await usta.db.rpc('create_invite', { ...gizli, p_role: 'member' })).error?.message, 'not_admin');
+  await usta.db.rpc('cancel_invite', { p_email: gizli.p_email });
+  assert.equal(await sees(boss), 1);
   assert.ok((await usta.db.from('profiles').update({ is_admin: true }).eq('id', usta.id)).error);
 
   assert.equal(await set(boss, usta.id, 'manager', false), undefined);

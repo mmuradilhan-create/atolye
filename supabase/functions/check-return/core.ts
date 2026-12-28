@@ -2,7 +2,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import { parseAnswer } from "../_shared/claude.ts";
+import { oneLine, parseAnswer } from "../_shared/claude.ts";
 import { type Box, imageBlock, type Photo, toBox } from "../_shared/photo.ts";
 
 export type Expected = { loanId: string; name: string; size: string | null };
@@ -59,7 +59,7 @@ export function buildRequest(
   takenPhotos: string[],
 ): Anthropic.MessageCreateParamsNonStreaming {
   const list = expected
-    .map((t, i) => `${i + 1}. ${t.name}${t.size ? ` | ${t.size}` : ""}`).join("\n");
+    .map((t, i) => oneLine(`${i + 1}. ${t.name}${t.size ? ` | ${t.size}` : ""}`)).join("\n");
   return {
     model,
     max_tokens: 16000,

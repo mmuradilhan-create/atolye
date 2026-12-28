@@ -3,10 +3,10 @@ import type { z } from "zod";
 import type { Caller } from "./caller.ts";
 import { env, json } from "./http.ts";
 
-/** Hatalı bir telefonun faturayı şişirmemesi için kişi başı günlük sınır. */
-const DAILY_LIMIT = 80;
-
 export class NoAnswer extends Error {}
+
+/** Alet adını kişiler yazar; satır kırıp listeye sahte satır ekleyemesin. */
+export const oneLine = (text: string) => text.replace(/\s+/g, " ");
 
 export function parseAnswer<T extends z.ZodType>(
   message: Pick<Anthropic.Message, "stop_reason" | "content">,
@@ -27,26 +27,26 @@ export function parseAnswer<T extends z.ZodType>(
 }
 
 /**
- * Günlük sınırı denetler, Claude'a sorar ve sonucu kaydeder. Olmazsa telefona dönecek
+ * Sınırlardan yer ayırır (start_recognition), Claude'a sorar ve sonucu kaydeder. Olmazsa telefona dönecek
  * hata cevabını verir. Fotoğraf kayda yazılmaz.
  */
 export async function ask<T>(
-  { admin, id: userId, workshopId }: Caller,
+  { admin, id: userId }: Caller,
   kind: "take" | "return",
   request: (model: string) => Anthropic.MessageCreateParamsNonStreaming,
   read: (message: Anthropic.Message) => T,
-): Promise<{ recordId: string | null; value: T } | Response> {
-  const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
-  const used = await admin.from("recognitions").select("id", { count: "exact", head: true })
-    .eq("user_id", userId).gte("created_at", dayAgo);
-  if (used.error) throw used.error;
-  if ((used.count ?? 0) >= DAILY_LIMIT) return json({ error: "daily_limit" }, 429);
-
-  const save = async (row: Record<string, unknown>): Promise<string | null> => {
-    const { data, error } = await admin.from("recognitions")
-      .insert({ user_id: userId, workshop_id: workshopId, kind, ...row }).select("id").single();
+): Promise<{ recordId: string; value: T } | Response> {
+  // Yer ayrılamazsa Claude'a hiç sorulmaz: sınır tutmuyorsa masraf da olmamalı.
+  const started = await admin.rpc("start_recognition", { p_user: userId, p_kind: kind });
+  if (started.error) {
+    const limit = ["daily_limit", "monthly_limit"].find((c) => c === started.error.message);
+    if (limit) return json({ error: limit }, 429);
+    throw started.error;
+  }
+  const recordId = started.data as string;
+  const save = async (row: Record<string, unknown>) => {
+    const { error } = await admin.from("recognitions").update({ error: null, ...row }).eq("id", recordId);
     if (error) console.error("recognitions kaydı yazılamadı", error.message);
-    return data?.id ?? null;
   };
 
   try {
@@ -65,7 +65,8 @@ export async function ask<T>(
     };
     try {
       const value = read(message);
-      return { recordId: await save({ result: value, ...usage }), value };
+      await save({ result: value, ...usage });
+      return { recordId, value };
     } catch (e) {
       if (!(e instanceof NoAnswer)) throw e;
       await save({ error: e.message, ...usage });
