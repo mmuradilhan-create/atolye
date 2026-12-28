@@ -41,19 +41,23 @@ export function T({ v = 'body', tint = color.ink, style, ...rest }: TextProps & 
 /**
  * Kaydırılan sayfa; footer altta sabit durur. Klavye açılınca yazılan kutu klavyenin üstüne
  * kayar; keyboardGap, kutunun altında görünür kalacak boşluktur (öneri listesi için büyüt).
+ * noHeader: üstünde başlık olmayan ekran; içerik saatin ve çentiğin altında kalmasın.
  */
-export function Page({ children, footer, onRefresh, refreshing = false, keyboardGap = 120 }: {
+export function Page({
+  children, footer, onRefresh, refreshing = false, keyboardGap = 120, noHeader = false,
+}: {
   children: ReactNode; footer?: ReactNode; onRefresh?: () => void; refreshing?: boolean;
-  keyboardGap?: number;
+  keyboardGap?: number; noHeader?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={styles.page}>
+    <View style={[styles.page, noHeader && { paddingTop: insets.top }]}>
       {backend.demo && <DemoBanner />}
       <KeyboardAwareScrollView
         style={{ flex: 1 }} bottomOffset={keyboardGap}
         contentContainerStyle={[styles.content, !footer && { paddingBottom: insets.bottom + space.xl }]}
-        keyboardShouldPersistTaps="handled"
+        // iPhone klavyesinde kapatma tuşu yok; aşağı çekince kapanır ve alttaki düğme görünür.
+        keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
         refreshControl={onRefresh
           ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh}
               tintColor={color.green} colors={[color.green]} />

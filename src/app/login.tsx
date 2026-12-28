@@ -1,7 +1,6 @@
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Field, Notice, Page, T } from '@/components/ui';
 import { backend } from '@/lib/backend';
@@ -28,7 +27,6 @@ const TEXT: Record<Mode, { title: string; detail: string; submit: string; link: 
 };
 
 export default function Login() {
-  const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<Mode>('login');
   const [canOpen, setCanOpen] = useState(false);
   const [workshop, setWorkshop] = useState('');
@@ -68,8 +66,8 @@ export default function Login() {
   const others = (['login', 'join', 'open'] as const)
     .filter((m) => m !== mode && (m !== 'open' || canOpen));
   return (
-    <Page>
-      <View style={{ paddingTop: insets.top + space.xl, gap: space.l }}>
+    <Page noHeader>
+      <View style={{ paddingTop: space.xl, gap: space.l }}>
         <View style={{ gap: space.m }}>
           <View style={{
             width: 64, height: 64, borderRadius: radius.l, backgroundColor: color.yellow,

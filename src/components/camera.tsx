@@ -1,13 +1,28 @@
 import { CameraView, PermissionStatus, useCameraPermissions } from 'expo-camera';
-import { router } from 'expo-router';
+import { router, useNavigation } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator, AppState, Linking, Platform, Pressable, StyleSheet, View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { RawPhoto } from '@/lib/photo';
 import { color, space } from '@/theme';
 import { Button, Empty, Icon, Loading, Page, T } from './ui';
+
+/**
+ * iPhone'da saatin ve pilin rengini StatusBar değil ekranın kendi ayarı belirler; verilmezse siyah
+ * zeminde kaybolurlar. Kamera kapanınca geri alınır: bırakma onayı aynı ekranda, açık zeminde açılır.
+ */
+function useLightStatusBar(on: boolean) {
+  const navigation = useNavigation();
+  useEffect(() => {
+    if (!on || Platform.OS !== 'ios') return;
+    navigation.setOptions({ statusBarStyle: 'light' });
+    return () => navigation.setOptions({ statusBarStyle: 'auto' });
+  }, [on, navigation]);
+}
 
 /** Tam ekran kamera. Galeriden seçim bilerek yok: fotoğraf o anın kaydı olmalı. */
 export function Camera({ hint, onPhoto }: { hint: string; onPhoto: (photo: RawPhoto) => void }) {
@@ -20,6 +35,7 @@ export function Camera({ hint, onPhoto }: { hint: string; onPhoto: (photo: RawPh
   const [torch, setTorch] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useLightStatusBar(!!permission?.granted);
   // İlk girişte telefonun izin sorusu kendiliğinden çıkar.
   const undecided = permission?.status === PermissionStatus.UNDETERMINED;
   useEffect(() => { if (undecided) void ask(); }, [undecided, ask]);
@@ -29,10 +45,10 @@ export function Camera({ hint, onPhoto }: { hint: string; onPhoto: (photo: RawPh
     return () => sub.remove();
   }, [check]);
 
-  if (!permission) return <Page><Loading /></Page>;
+  if (!permission) return <Page noHeader><Loading /></Page>;
   if (!permission.granted) {
     return (
-      <Page footer={
+      <Page noHeader footer={
         <>
           {permission.canAskAgain
             ? <Button label="Kameraya izin ver" icon="camera" onPress={ask} />

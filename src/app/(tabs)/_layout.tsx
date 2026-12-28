@@ -8,6 +8,8 @@ import { color } from '@/theme';
 
 /** Telefonun yazısı çok büyütülse de üç sekmenin adı yan yana sığsın. */
 const MAX_LABEL_SCALE = 1.5;
+/** iPhone'da başlık çubuğu 44 birimdir ve büyümez; daha büyük yazı ortasından kesilirdi. */
+const MAX_TITLE_SCALE = 1.4;
 
 export default function TabsLayout() {
   const me = useMe();
@@ -29,7 +31,10 @@ export default function TabsLayout() {
         </T>
       ),
       headerStyle: { backgroundColor: color.page }, headerShadowVisible: false,
-      headerTitleAlign: 'left', headerTitleStyle: { fontSize: 24, fontWeight: '700', color: color.ink },
+      headerTitleAlign: 'left',
+      headerTitle: ({ children }) => (
+        <T v="title" numberOfLines={1} maxFontSizeMultiplier={MAX_TITLE_SCALE}>{children}</T>
+      ),
     }}>
       <Tabs.Screen name="index" options={{
         title: 'Bendekiler', tabBarIcon: tabIcon('hand-back-right', 'hand-back-right-outline'),
