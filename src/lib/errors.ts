@@ -1,0 +1,51 @@
+/** Kullanıcıya gösterilecek hata. Kodlar veritabanındaki public.fail() ile aynıdır. */
+const MESSAGES = {
+  offline: 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.',
+  login_invalid: 'E-posta veya şifre yanlış.',
+  invite_invalid: 'E-posta ve davet kodu eşleşmiyor. Kodu sorumludan yeniden iste.',
+  password_weak: 'Şifre en az 8 karakter olmalı.',
+  not_member: 'Hesabın kapalı görünüyor. Atölye sorumlusuyla konuş.',
+  not_manager: 'Bunu yalnızca sorumlu yapabilir.',
+  photo_missing: 'Fotoğraf yüklenemedi. Tekrar dene.',
+  photo_invalid: 'Fotoğraf okunamadı. Yeniden çek.',
+  due_invalid: 'Geri getirme zamanı ileri bir tarih olmalı, en fazla 1 yıl.',
+  items_invalid: 'En az bir alet seçmelisin.',
+  name_invalid: 'Ad 2 ile 80 karakter arasında olmalı.',
+  none_available: 'Aletlerden birini az önce başkası aldı. Listeyi kontrol et.',
+  type_gone: 'Bu alet listeden kaldırılmış. Listeyi yenile.',
+  type_exists: 'Bu adla kayıtlı bir alet zaten var. İkisini birleştirebilirsin.',
+  tool_is_out: 'Alet şu an birinde. Önce geri alınmalı.',
+  already_yours: 'Bu alet zaten sende görünüyor.',
+  not_yours: 'Alet başkasında görünüyor. Yalnızca o kişi veya sorumlu bildirebilir.',
+  loan_gone: 'Aletlerden biri artık sende görünmüyor. Listeyi yenile.',
+  email_invalid: 'E-posta adresi geçersiz.',
+  already_member: 'Bu e-postayla zaten bir hesap var.',
+  cannot_change_self: 'Kendi yetkini değiştiremezsin.',
+  member_has_tools: 'Bu kişide hâlâ alet var. Önce onları geri almalı.',
+  not_found: 'Kayıt bulunamadı.',
+  daily_limit: 'Bugünkü otomatik tanıma sınırına ulaştın. Aletleri elle ekleyebilirsin.',
+  recognition_failed: 'Aletler şu an otomatik tanınamıyor. Elle ekleyebilirsin.',
+  no_answer: 'Fotoğraftaki aletler anlaşılamadı. Yeniden çek veya elle ekle.',
+  unknown: 'Beklenmeyen bir sorun oldu. Tekrar dene.',
+} as const;
+
+export type ErrorCode = keyof typeof MESSAGES;
+
+export class AppError extends Error {
+  constructor(readonly code: ErrorCode, readonly cause?: unknown) {
+    super(MESSAGES[code]);
+  }
+}
+
+export function toAppError(e: unknown, fallback: ErrorCode = 'unknown'): AppError {
+  if (e instanceof AppError) return e;
+  const message = (e as { message?: unknown } | null)?.message;
+  if (typeof message === 'string') {
+    if (Object.hasOwn(MESSAGES, message)) return new AppError(message as ErrorCode, e);
+    if (/network|failed to fetch|fetch failed|timed? ?out/i.test(message)) {
+      return new AppError('offline', e);
+    }
+  }
+  console.warn('Beklenmeyen hata', e);
+  return new AppError(fallback, e);
+}

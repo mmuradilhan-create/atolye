@@ -1,0 +1,49 @@
+import type {
+  Detection, Invite, Photo, Profile, Role, TakeItem, ToolEvent, ToolUnit,
+} from '../types';
+
+export type Recognition = { recognitionId: string | null; tools: Detection[] };
+
+export type TakeInput = {
+  photoPath: string;
+  dueAt: Date;
+  items: TakeItem[];
+  recognitionId: string | null;
+};
+
+/** Ekranların bildiği tek veri kapısı. Hatalar her zaman AppError olarak gelir. */
+export interface Backend {
+  /** true: sunucu yok, veriler geçici ve örnek. */
+  readonly demo: boolean;
+
+  onSession(listener: (userId: string | null) => void): () => void;
+  signIn(email: string, password: string): Promise<void>;
+  join(email: string, code: string, password: string): Promise<void>;
+  signOut(): Promise<void>;
+  changePassword(password: string): Promise<void>;
+  profile(userId: string): Promise<Profile>;
+
+  units(): Promise<ToolUnit[]>;
+  events(toolId: string): Promise<ToolEvent[]>;
+
+  recognize(photo: Photo): Promise<Recognition>;
+  uploadPhoto(photo: Photo): Promise<string>;
+  photoUrl(path: string): Promise<string>;
+
+  take(input: TakeInput): Promise<void>;
+  giveBack(loanIds: string[], photoPath: string): Promise<void>;
+  extend(loanId: string, dueAt: Date): Promise<void>;
+  report(toolId: string, status: 'lost' | 'broken', note: string): Promise<void>;
+
+  restore(toolId: string): Promise<void>;
+  remove(toolId: string): Promise<void>;
+  updateType(typeId: string, name: string, size: string | null, category: string): Promise<void>;
+  mergeTypes(from: string, into: string): Promise<void>;
+
+  people(): Promise<Profile[]>;
+  invites(): Promise<Invite[]>;
+  invite(email: string, fullName: string, role: Role): Promise<string>;
+  cancelInvite(email: string): Promise<void>;
+  setMember(userId: string, role: Role, active: boolean): Promise<void>;
+  resetPassword(userId: string): Promise<string>;
+}

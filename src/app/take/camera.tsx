@@ -1,0 +1,17 @@
+import { router } from 'expo-router';
+
+import { Camera } from '@/components/camera';
+import { useDraft } from '@/state/draft';
+
+export default function TakeCamera() {
+  const { start } = useDraft();
+  return (
+    <Camera
+      hint="Aletleri yan yana koy, hepsi görünsün"
+      onPhoto={(photo) => {
+        void start(photo);
+        router.replace('/take/review');
+      }}
+    />
+  );
+}

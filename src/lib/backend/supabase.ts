@@ -1,0 +1,271 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createClient, FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
+import { randomUUID } from 'expo-crypto';
+import { AppState, Platform } from 'react-native';
+
+import { AppError, toAppError } from '../errors';
+import type { EventKind, Photo, Role, TakeItem, ToolEvent, ToolStatus, ToolUnit } from '../types';
+import type { Backend, Recognition, TakeInput } from './types';
+
+const BUCKET = 'photos';
+const PAGE = 1000;
+const URL_SECONDS = 6 * 3600;
+
+type OverviewRow = {
+  tool_id: string; type_id: string; name: string; size: string | null; category: string;
+  unit_no: number; status: ToolStatus; photo_path: string | null; loan_id: string | null;
+  holder_id: string | null; holder_name: string | null; taken_at: string | null;
+  due_at: string | null;
+};
+
+const date = (s: string | null) => (s ? new Date(s) : null);
+
+function toUnit(r: OverviewRow): ToolUnit {
+  return {
+    toolId: r.tool_id, typeId: r.type_id, name: r.name, size: r.size, category: r.category,
+    unitNo: r.unit_no, status: r.status, photoPath: r.photo_path, loanId: r.loan_id,
+    holderId: r.holder_id, holderName: r.holder_name,
+    takenAt: date(r.taken_at), dueAt: date(r.due_at),
+  };
+}
+
+function toBytes(base64: string): ArrayBuffer {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
+}
+
+function itemToRow(i: TakeItem) {
+  const photo_path = i.photoPath;
+  if (i.kind === 'transfer') return { kind: i.kind, tool_id: i.toolId, photo_path };
+  if (i.kind === 'new_type') {
+    return { kind: i.kind, name: i.name, size: i.size, category: i.category, photo_path };
+  }
+  return { kind: i.kind, type_id: i.typeId, photo_path };
+}
+
+/** supabase-js hatayı fırlatmaz, döndürür; burada AppError'a çevrilir. */
+async function run<T>(query: PromiseLike<{ data: T; error: unknown }>): Promise<T> {
+  let result;
+  try {
+    result = await query;
+  } catch (e) {
+    throw toAppError(e);
+  }
+  if (result.error) throw toAppError(result.error);
+  return result.data;
+}
+
+export class SupabaseBackend implements Backend {
+  readonly demo = false;
+  private readonly db: SupabaseClient;
+  private readonly urls = new Map<string, { url: Promise<string>; until: number }>();
+  private queue: { path: string; resolve: (u: string) => void; reject: (e: unknown) => void }[] = [];
+
+  constructor(url: string, key: string) {
+    this.db = createClient(url, key, {
+      auth: {
+        storage: AsyncStorage, persistSession: true, autoRefreshToken: true,
+        detectSessionInUrl: false,
+      },
+    });
+    if (Platform.OS !== 'web') {
+      // Uygulama arka plandayken oturum yenileme durur; öne gelince sürdür.
+      AppState.addEventListener('change', (state) => {
+        if (state === 'active') this.db.auth.startAutoRefresh();
+        else this.db.auth.stopAutoRefresh();
+      });
+    }
+  }
+
+  onSession(listener: (userId: string | null) => void) {
+    const { data } = this.db.auth.onAuthStateChange((_event, session) =>
+      listener(session?.user.id ?? null));
+    return () => data.subscription.unsubscribe();
+  }
+
+  async signIn(email: string, password: string) {
+    const { error } = await this.db.auth.signInWithPassword({ email: email.trim(), password });
+    if (!error) return;
+    throw error.code === 'invalid_credentials'
+      ? new AppError('login_invalid', error) : toAppError(error);
+  }
+
+  async join(email: string, code: string, password: string) {
+    const { data, error } = await this.db.auth.signUp({
+      email: email.trim().toLowerCase(), password,
+      options: { data: { invite_code: code.trim().toUpperCase() } },
+    });
+    if (error) {
+      if (error.code === 'weak_password') throw new AppError('password_weak', error);
+      if (error.code === 'user_already_exists') throw new AppError('already_member', error);
+      if (error.code === 'email_address_invalid') throw new AppError('email_invalid', error);
+      // Davet tutmazsa veritabanı kaydı reddeder; sunucu bunu genel bir 500 olarak iletir.
+      if (error.status === 500) throw new AppError('invite_invalid', error);
+      throw toAppError(error);
+    }
+    if (!data.session) throw new AppError('unknown', 'E-posta onayı açık kalmış (README → Kurulum)');
+  }
+
+  async signOut() {
+    this.urls.clear();
+    // Yalnızca bu telefon; aynı kişinin diğer cihazı açık kalsın.
+    await this.db.auth.signOut({ scope: 'local' });
+  }
+
+  async changePassword(password: string) {
+    const { error } = await this.db.auth.updateUser({ password });
+    if (!error) return;
+    throw error.code === 'weak_password'
+      ? new AppError('password_weak', error) : toAppError(error);
+  }
+
+  async profile(userId: string) {
+    const row = await run(this.db.from('profiles')
+      .select('id, full_name, role, active').eq('id', userId).maybeSingle());
+    if (!row) throw new AppError('not_member');
+    return { id: row.id, fullName: row.full_name, role: row.role as Role, active: row.active };
+  }
+
+  async units() {
+    const all: ToolUnit[] = [];
+    // Sunucu tek seferde en fazla 1000 satır verir; liste sessizce kesilmesin.
+    for (let from = 0; ; from += PAGE) {
+      const rows = await run(this.db.from('tool_overview').select('*')
+        .order('tool_id').range(from, from + PAGE - 1).returns<OverviewRow[]>());
+      all.push(...(rows ?? []).map(toUnit));
+      if (!rows || rows.length < PAGE) return all;
+    }
+  }
+
+  async events(toolId: string): Promise<ToolEvent[]> {
+    type Row = {
+      id: number; kind: EventKind; due_at: string | null; note: string | null;
+      photo_path: string | null; created_at: string; actor: { full_name: string } | null;
+    };
+    const rows = await run(this.db.from('tool_events')
+      .select('id, kind, due_at, note, photo_path, created_at, actor:profiles(full_name)')
+      .eq('tool_id', toolId).order('id', { ascending: false }).limit(50).returns<Row[]>());
+    return (rows ?? []).map((r) => ({
+      id: r.id, kind: r.kind, actorName: r.actor?.full_name ?? '?', dueAt: date(r.due_at),
+      note: r.note, photoPath: r.photo_path, createdAt: new Date(r.created_at),
+    }));
+  }
+
+  private async call<T>(name: string, body: object): Promise<T> {
+    const { data, error } = await this.db.functions.invoke(name, { body });
+    if (!error) return data as T;
+    if (error instanceof FunctionsHttpError) {
+      const reply = await (error.context as Response).json().catch(() => null);
+      throw toAppError({ message: reply?.error }, 'unknown');
+    }
+    throw new AppError('offline', error);
+  }
+
+  recognize(photo: Photo): Promise<Recognition> {
+    return this.call('recognize', {
+      base64: photo.base64, width: photo.width, height: photo.height,
+    });
+  }
+
+  async uploadPhoto(photo: Photo) {
+    const { data } = await this.db.auth.getSession();
+    const userId = data.session?.user.id;
+    if (!userId) throw new AppError('not_member');
+    const path = `${userId}/${new Date().toISOString().slice(0, 7)}/${randomUUID()}.jpg`;
+    await run(this.db.storage.from(BUCKET)
+      .upload(path, toBytes(photo.base64), { contentType: 'image/jpeg', cacheControl: '31536000' }));
+    return path;
+  }
+
+  /** Aynı anda istenen fotoğrafların süreli bağlantıları tek istekte alınır. */
+  photoUrl(path: string): Promise<string> {
+    const known = this.urls.get(path);
+    if (known && known.until > Date.now()) return known.url;
+    const url = new Promise<string>((resolve, reject) => {
+      if (this.queue.length === 0) setTimeout(() => this.signQueued(), 20);
+      this.queue.push({ path, resolve, reject });
+    });
+    this.urls.set(path, { url, until: Date.now() + (URL_SECONDS - 600) * 1000 });
+    url.catch(() => this.urls.delete(path));
+    return url;
+  }
+
+  private async signQueued() {
+    const batch = this.queue;
+    this.queue = [];
+    try {
+      const rows = await run(this.db.storage.from(BUCKET)
+        .createSignedUrls(batch.map((b) => b.path), URL_SECONDS));
+      batch.forEach((b, i) => {
+        const url = rows?.[i]?.signedUrl;
+        if (url) b.resolve(url);
+        else b.reject(new AppError('photo_missing'));
+      });
+    } catch (e) {
+      batch.forEach((b) => b.reject(e));
+    }
+  }
+
+  private async rpc<T = void>(name: string, args: object): Promise<T> {
+    return (await run(this.db.rpc(name, args))) as T;
+  }
+
+  async take({ photoPath, dueAt, items, recognitionId }: TakeInput) {
+    await this.rpc('take_tools', {
+      p_photo_path: photoPath, p_due_at: dueAt.toISOString(), p_items: items.map(itemToRow),
+      p_recognition_id: recognitionId,
+    });
+  }
+  giveBack(loanIds: string[], photoPath: string) {
+    return this.rpc('return_tools', { p_loan_ids: loanIds, p_photo_path: photoPath });
+  }
+  extend(loanId: string, dueAt: Date) {
+    return this.rpc('extend_loan', { p_loan_id: loanId, p_due_at: dueAt.toISOString() });
+  }
+  report(toolId: string, status: 'lost' | 'broken', note: string) {
+    return this.rpc('report_tool', { p_tool_id: toolId, p_status: status, p_note: note });
+  }
+  restore(toolId: string) {
+    return this.rpc('restore_tool', { p_tool_id: toolId });
+  }
+  remove(toolId: string) {
+    return this.rpc('remove_tool', { p_tool_id: toolId });
+  }
+  updateType(typeId: string, name: string, size: string | null, category: string) {
+    return this.rpc('update_tool_type', {
+      p_type_id: typeId, p_name: name, p_size: size, p_category: category,
+    });
+  }
+  mergeTypes(from: string, into: string) {
+    return this.rpc('merge_tool_types', { p_from: from, p_into: into });
+  }
+
+  async people() {
+    const rows = await run(this.db.from('profiles')
+      .select('id, full_name, role, active').order('full_name'));
+    return (rows ?? []).map((r) => ({
+      id: r.id, fullName: r.full_name, role: r.role as Role, active: r.active,
+    }));
+  }
+  async invites() {
+    const rows = await run(this.db.from('invites')
+      .select('email, full_name, role, code').is('used_at', null).order('created_at'));
+    return (rows ?? []).map((r) => ({
+      email: r.email, fullName: r.full_name, role: r.role as Role, code: r.code,
+    }));
+  }
+  invite(email: string, fullName: string, role: Role) {
+    return this.rpc<string>('create_invite', { p_email: email, p_full_name: fullName, p_role: role });
+  }
+  cancelInvite(email: string) {
+    return this.rpc('cancel_invite', { p_email: email });
+  }
+  setMember(userId: string, role: Role, active: boolean) {
+    return this.rpc('set_member', { p_user_id: userId, p_role: role, p_active: active });
+  }
+  async resetPassword(userId: string) {
+    return (await this.call<{ password: string }>('reset-password', { userId })).password;
+  }
+}

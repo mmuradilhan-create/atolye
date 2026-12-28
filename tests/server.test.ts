@@ -1,0 +1,371 @@
+// Yerel Supabase'e karşı uçtan uca sunucu testi. Çalıştırma: npm run test:server
+import assert from 'node:assert/strict';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
+const status = JSON.parse(
+  execFileSync('npx', ['supabase', 'status', '-o', 'json'], { encoding: 'utf8', stdio: 'pipe' }));
+const URL = status.API_URL as string;
+const KEY = status.PUBLISHABLE_KEY as string;
+assert.match(URL, /127\.0\.0\.1|localhost/, 'Bu test yalnızca yerel sunucuda çalışır');
+
+const sql = (query: string) =>
+  execFileSync('psql', [status.DB_URL, '-v', 'ON_ERROR_STOP=1', '-qtAc', query],
+    { encoding: 'utf8' }).trim();
+
+// En küçük geçerli JPEG başlığı; içerik testler için önemsiz.
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200)]);
+const soon = (hours = 2) => new Date(Date.now() + hours * 3_600_000).toISOString();
+const run = Date.now().toString(36);
+
+// Fonksiyonlar konteynerde değil, doğrudan Deno ile çalışır; çağrılar oraya yönlendirilir.
+const PORTS: Record<string, number> = { recognize: 8801, 'reset-password': 8802 };
+const route: typeof fetch = (input, init) => {
+  const name = String(input).split('/functions/v1/')[1];
+  return fetch(name ? `http://127.0.0.1:${PORTS[name]}/` : input, init);
+};
+const anon = () =>
+  createClient(URL, KEY, { auth: { persistSession: false }, global: { fetch: route } });
+
+async function serve(name: string, claudeUrl: string): Promise<ChildProcess> {
+  const child = spawn('npx', ['deno', 'run', '--allow-env', '--allow-net', '--allow-read',
+    '--config', 'supabase/functions/deno.json', `supabase/functions/${name}/index.ts`], {
+    stdio: ['ignore', 'ignore', 'inherit'], detached: true,
+    env: {
+      ...process.env, DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${PORTS[name]}`,
+      SUPABASE_URL: URL, SUPABASE_SECRET_KEYS: JSON.stringify({ default: status.SECRET_KEY }),
+      ANTHROPIC_API_KEY: 'test', RECOGNITION_MODEL: 'test-model', ANTHROPIC_BASE_URL: claudeUrl,
+      NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
+    },
+  });
+  for (let i = 0; i < 150; i++) {
+    const up = await fetch(`http://127.0.0.1:${PORTS[name]}/`, { method: 'OPTIONS' })
+      .then((r) => r.ok, () => false);
+    if (up) return child;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`${name} başlamadı`);
+}
+
+type User = { db: SupabaseClient; id: string; email: string };
+
+async function join(email: string, code: string): Promise<User> {
+  const db = anon();
+  const { data, error } = await db.auth.signUp({
+    email, password: 'atolye-1234', options: { data: { invite_code: code } },
+  });
+  assert.equal(error, null);
+  return { db, id: data.user!.id, email };
+}
+
+async function photo(u: User): Promise<string> {
+  const path = `${u.id}/2026-12/${crypto.randomUUID()}.jpg`;
+  const { error } = await u.db.storage.from('photos')
+    .upload(path, JPEG, { contentType: 'image/jpeg' });
+  assert.equal(error, null);
+  return path;
+}
+
+async function take(u: User, items: object[], due = soon()) {
+  return u.db.rpc('take_tools', { p_photo_path: await photo(u), p_due_at: due, p_items: items });
+}
+
+async function units(u: User, name: string) {
+  const { data, error } = await u.db.from('tool_overview').select('*')
+    .eq('name', name).order('unit_no');
+  assert.equal(error, null);
+  return data!;
+}
+
+const name = (base: string) => `${base} ${run}`;
+
+let boss: User;
+let ali: User;
+let veli: User;
+let claude: Server;
+let functions: ChildProcess[] = [];
+let lastRequest: any;
+let reply: () => { status: number; body: object };
+
+const answer = (tools: object[], stop = 'end_turn') => () => ({
+  status: 200,
+  body: {
+    id: 'msg_test', type: 'message', role: 'assistant', model: 'test-model', stop_reason: stop,
+    stop_sequence: null, usage: { input_tokens: 10, output_tokens: 5 },
+    content: [{ type: 'text', text: JSON.stringify({ tools }) }],
+  },
+});
+
+before(async () => {
+  claude = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      lastRequest = JSON.parse(body);
+      const r = reply();
+      res.writeHead(r.status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(r.body));
+    });
+  });
+  await new Promise<void>((r) => claude.listen(0, '127.0.0.1', r));
+  const claudeUrl = `http://127.0.0.1:${(claude.address() as AddressInfo).port}`;
+  functions = await Promise.all(Object.keys(PORTS).map((n) => serve(n, claudeUrl)));
+
+  // İlk sorumlu README'deki gibi doğrudan veritabanından davet edilir.
+  sql(`insert into public.invites (email, full_name, role, code)
+       values ('sorumlu-${run}@example.com', 'Sorumlu', 'manager', 'ILKKOD99')`);
+  boss = await join(`sorumlu-${run}@example.com`, 'ILKKOD99');
+  const invite = async (who: string) => {
+    const email = `${who}-${run}@example.com`;
+    const { data, error } = await boss.db.rpc('create_invite',
+      { p_email: email.toUpperCase(), p_full_name: who, p_role: 'member' });
+    assert.equal(error, null);
+    assert.match(data, /^[2-9A-HJKMNP-Z]{8}$/);
+    return join(email, data);
+  };
+  ali = await invite('ali');
+  veli = await invite('veli');
+});
+
+after(() => {
+  functions.forEach((f) => process.kill(-f.pid!));
+  claude?.close();
+});
+
+test('davetsiz veya yanlış kodla hesap açılamaz, kod ikinci kez kullanılamaz', async () => {
+  for (const [email, code] of [
+    [`yabanci-${run}@example.com`, 'ILKKOD99'],
+    [`yabanci-${run}@example.com`, ''],
+    [`sorumlu-${run}+2@example.com`, 'ILKKOD99'],
+  ]) {
+    const { data, error } = await anon().auth.signUp({
+      email, password: 'atolye-1234', options: { data: { invite_code: code } },
+    });
+    assert.equal(error?.status, 500);
+    assert.equal(data.user, null);
+  }
+});
+
+test('giriş yapmayan hiçbir şey göremez', async () => {
+  const db = anon();
+  for (const table of ['profiles', 'tool_overview', 'loans', 'invites', 'recognitions']) {
+    const { data, error } = await db.from(table).select('*');
+    assert.ok(error, table);
+    assert.equal(data, null);
+  }
+  const path = await photo(ali);
+  assert.ok((await db.storage.from('photos').createSignedUrl(path, 60)).error);
+  assert.equal((await fetch(`${URL}/storage/v1/object/public/photos/${path}`)).ok, false);
+});
+
+test('üye tabloya doğrudan yazamaz, sorumlu işi yapamaz', async () => {
+  assert.ok((await ali.db.from('tool_types').insert({ name: 'Hile' })).error);
+  assert.ok((await ali.db.from('profiles').update({ role: 'manager' }).eq('id', ali.id)).error);
+  assert.deepEqual((await ali.db.from('invites').select('*')).data, []);
+  const { error } = await ali.db.rpc('create_invite',
+    { p_email: 'x@example.com', p_full_name: 'Xx', p_role: 'manager' });
+  assert.equal(error?.message, 'not_manager');
+  assert.ok((await ali.db.rpc('add_unit',
+    { p_type_id: crypto.randomUUID(), p_photo_path: null, p_actor: ali.id })).error);
+});
+
+test('yeni alet alınca listeye eklenir, bırakılınca atölyede görünür', async () => {
+  const pense = name('Pense');
+  assert.equal((await take(ali, [{ kind: 'new_type', name: pense, size: '', category: 'El aleti' }])).error, null);
+  let [u] = await units(veli, pense);
+  assert.equal(u.status, 'out');
+  assert.equal(u.holder_name, 'ali');
+  assert.equal(u.size, null);
+
+  // Başkasının aletini bırakamaz.
+  const wrong = await veli.db.rpc('return_tools',
+    { p_loan_ids: [u.loan_id], p_photo_path: await photo(veli) });
+  assert.equal(wrong.error?.message, 'loan_gone');
+
+  const ok = await ali.db.rpc('return_tools',
+    { p_loan_ids: [u.loan_id], p_photo_path: await photo(ali) });
+  assert.equal(ok.error, null);
+  [u] = await units(veli, pense);
+  assert.equal(u.status, 'available');
+  assert.equal(u.holder_id, null);
+});
+
+test('aynı aletten birden fazla: iki yeni kayıt ayrı numara alır, isim tekrarı tür yaratmaz', async () => {
+  const n = name('Tornavida');
+  const item = { kind: 'new_type', name: n, category: 'El aleti' };
+  assert.equal((await take(ali, [item, { ...item, name: `  ${n.toUpperCase()} ` }])).error, null);
+  const list = await units(ali, n);
+  assert.deepEqual(list.map((u) => u.unit_no), [1, 2]);
+  assert.equal(new Set(list.map((u) => u.type_id)).size, 1);
+});
+
+test('atölyede kalmayan alet alınamaz ve işlemin tamamı geri alınır', async () => {
+  const n = name('Matkap');
+  const extra = name('Yarim');
+  await take(ali, [{ kind: 'new_type', name: n, category: 'x1' }]);
+  const [u] = await units(ali, n);
+  const { error } = await take(veli, [
+    { kind: 'new_type', name: extra, category: 'x1' },
+    { kind: 'existing', type_id: u.type_id },
+  ]);
+  assert.equal(error?.message, 'none_available');
+  assert.deepEqual(await units(veli, extra), []);
+});
+
+test('aynı anda son aleti alan iki kişiden yalnızca biri alır', async () => {
+  const n = name('Lokma');
+  await take(ali, [{ kind: 'new_type', name: n, category: 'x1' }]);
+  const [u] = await units(ali, n);
+  await ali.db.rpc('return_tools', { p_loan_ids: [u.loan_id], p_photo_path: await photo(ali) });
+  const results = await Promise.all([ali, veli, boss].map((who) =>
+    take(who, [{ kind: 'existing', type_id: u.type_id }])));
+  assert.equal(results.filter((r) => !r.error).length, 1);
+});
+
+test('devralınca eski kişinin üstünden düşer ve geçmişte görünür', async () => {
+  const n = name('Taslama');
+  await take(ali, [{ kind: 'new_type', name: n, category: 'x1' }]);
+  const [u] = await units(ali, n);
+  assert.equal((await take(ali, [{ kind: 'transfer', tool_id: u.tool_id }])).error?.message, 'already_yours');
+  assert.equal((await take(veli, [{ kind: 'transfer', tool_id: u.tool_id }])).error, null);
+  assert.equal((await units(ali, n))[0].holder_name, 'veli');
+  const { data } = await ali.db.from('tool_events').select('kind, note')
+    .eq('tool_id', u.tool_id).order('id', { ascending: false }).limit(1);
+  assert.deepEqual(data, [{ kind: 'transferred', note: 'ali' }]);
+});
+
+test('süre uzatma: kendi aletine evet, başkasınınkine ve geçmişe hayır', async () => {
+  const n = name('Metre');
+  await take(ali, [{ kind: 'new_type', name: n, category: 'x1' }]);
+  const [u] = await units(ali, n);
+  const extend = (who: User, due: string) =>
+    who.db.rpc('extend_loan', { p_loan_id: u.loan_id, p_due_at: due });
+  assert.equal((await extend(veli, soon(5))).error?.message, 'loan_gone');
+  assert.equal((await extend(ali, soon(-1))).error?.message, 'due_invalid');
+  assert.equal((await extend(ali, soon(5))).error, null);
+  assert.equal((await extend(boss, soon(6))).error, null);
+});
+
+test('kayıp bildirimi, bulundu ve listeden kaldırma', async () => {
+  const n = name('Kumpas');
+  await take(ali, [{ kind: 'new_type', name: n, category: 'x1' }]);
+  const [u] = await units(ali, n);
+  const report = (who: User) =>
+    who.db.rpc('report_tool', { p_tool_id: u.tool_id, p_status: 'lost', p_note: ' yok ' });
+  assert.equal((await boss.db.rpc('remove_tool', { p_tool_id: u.tool_id })).error?.message, 'tool_is_out');
+  assert.equal((await report(veli)).error?.message, 'not_yours');
+  assert.equal((await report(ali)).error, null);
+  assert.equal((await units(ali, n))[0].status, 'lost');
+  assert.equal((await ali.db.rpc('restore_tool', { p_tool_id: u.tool_id })).error?.message, 'not_manager');
+  assert.equal((await boss.db.rpc('restore_tool', { p_tool_id: u.tool_id })).error, null);
+  assert.equal((await boss.db.rpc('remove_tool', { p_tool_id: u.tool_id })).error, null);
+  assert.deepEqual(await units(ali, n), []);
+});
+
+test('ad düzeltme ve iki kaydı birleştirme', async () => {
+  const [a, b] = [name('Kargaburun'), name('Karga burun pense')];
+  await take(ali, [a, a, b, b].map((n) => ({ kind: 'new_type', name: n, category: 'x1' })));
+  const [ta, tb] = [(await units(ali, a))[0].type_id, (await units(ali, b))[0].type_id];
+  const rename = await boss.db.rpc('update_tool_type',
+    { p_type_id: tb, p_name: a, p_size: null, p_category: 'x1' });
+  assert.equal(rename.error?.message, 'type_exists');
+  assert.equal((await boss.db.rpc('merge_tool_types', { p_from: tb, p_into: ta })).error, null);
+  assert.deepEqual((await units(ali, a)).map((u) => u.unit_no), [1, 2, 3, 4]);
+  assert.deepEqual(await units(ali, b), []);
+});
+
+test('fotoğrafsız veya başkasının fotoğrafıyla işlem yapılamaz', async () => {
+  const other = await photo(veli);
+  for (const path of [null, `${ali.id}/2026-12/yok.jpg`, other]) {
+    const { error } = await ali.db.rpc('take_tools', {
+      p_photo_path: path, p_due_at: soon(),
+      p_items: [{ kind: 'new_type', name: name('Foto'), category: 'x1' }],
+    });
+    assert.equal(error?.message, 'photo_missing');
+  }
+  assert.ok((await ali.db.storage.from('photos')
+    .upload(`${veli.id}/2026-12/x.jpg`, JPEG, { contentType: 'image/jpeg' })).error);
+});
+
+test('tanıma: listeyle eşleşir, kutular orana çevrilir, kişi bilgisi gönderilmez', async () => {
+  const n = name('Cekic');
+  await take(ali, [{ kind: 'new_type', name: n, size: '500 g', category: 'El aleti' }]);
+  const [u] = await units(ali, n);
+  const { data: types } = await ali.db.from('tool_types').select('id, name, tools(status)').order('name');
+  const listed = types!.filter((t) => t.tools.some((x: any) => x.status !== 'removed'));
+  const no = listed.findIndex((t) => t.id === u.type_id) + 1;
+
+  const base = { size: null, category: 'El aleti', sure: true };
+  reply = answer([
+    { ...base, name: 'çekiç', list_no: no, x1: 100, y1: 60, x2: 300, y2: 180 },
+    { ...base, name: 'Keser', list_no: 99999, x1: 900, y1: 700, x2: 700, y2: -20 },
+  ]);
+  const body = { base64: JPEG.toString('base64'), width: 1000, height: 600 };
+  const { data, error } = await ali.db.functions.invoke('recognize', { body });
+  assert.equal(error, null);
+  assert.deepEqual(data.tools, [
+    { name: n, size: '500 g', category: 'El aleti', typeId: u.type_id, sure: true,
+      box: { x: 0.1, y: 0.1, width: 0.19999999999999998, height: 0.19999999999999998 } },
+    { name: 'Keser', size: null, category: 'El aleti', typeId: null, sure: true,
+      box: { x: 0.7, y: 0, width: 0.20000000000000007, height: 1 } },
+  ]);
+
+  const sent = JSON.stringify(lastRequest);
+  assert.ok(sent.includes(n));
+  for (const secret of [ali.id, ali.email, veli.email, '"ali"', 'holder']) {
+    assert.ok(!sent.includes(secret), secret);
+  }
+  assert.equal(lastRequest.output_config.format.type, 'json_schema');
+  assert.ok(!JSON.stringify(lastRequest.output_config).includes(run), 'alet adı şemaya girmemeli');
+
+  // Onaylanan sonuç tanıma kaydına yazılır: doğruluğu buradan ölçeceğiz.
+  const saved = await ali.db.rpc('take_tools', {
+    p_photo_path: await photo(ali), p_due_at: soon(), p_recognition_id: data.recognitionId,
+    p_items: [{ kind: 'new_unit', type_id: u.type_id }],
+  });
+  assert.equal(saved.error, null);
+  const { data: row } = await boss.db.from('recognitions').select('*')
+    .eq('id', data.recognitionId).single();
+  assert.equal(row.confirmed.length, 1);
+  assert.equal(row.input_tokens, 10);
+  assert.ok(!JSON.stringify(row).includes(body.base64.slice(0, 60)));
+});
+
+test('tanıma başarısız olursa anlaşılır hata döner', async () => {
+  const body = { base64: JPEG.toString('base64'), width: 1000, height: 600 };
+  const call = async (who: SupabaseClient, b: object = body) => {
+    const { error } = await who.functions.invoke('recognize', { body: b });
+    return [error.context.status, (await error.context.json()).error];
+  };
+  reply = answer([], 'refusal');
+  assert.deepEqual(await call(ali.db), [502, 'no_answer']);
+  reply = () => ({ status: 401, body: { type: 'error', error: { type: 'authentication_error', message: 'gizli' } } });
+  assert.deepEqual(await call(ali.db), [502, 'recognition_failed']);
+  assert.deepEqual(await call(ali.db, { ...body, width: 4000 }), [400, 'photo_invalid']);
+  assert.deepEqual(await call(anon()), [401, 'not_member']);
+});
+
+test('şifreyi yalnızca sorumlu sıfırlar; kapatılan hesap hiçbir şey göremez', async () => {
+  const denied = await ali.db.functions.invoke('reset-password', { body: { userId: boss.id } });
+  assert.equal(denied.error.context.status, 403);
+  const { data } = await boss.db.functions.invoke('reset-password', { body: { userId: veli.id } });
+  const login = await anon().auth.signInWithPassword({ email: veli.email, password: data.password });
+  assert.equal(login.error, null);
+
+  const set = (id: string, active: boolean) =>
+    boss.db.rpc('set_member', { p_user_id: id, p_role: 'member', p_active: active });
+  assert.equal((await set(boss.id, false)).error?.message, 'cannot_change_self');
+  assert.equal((await set(veli.id, false)).error?.message, 'member_has_tools');
+  const { data: open } = await veli.db.from('loans').select('id')
+    .eq('user_id', veli.id).is('ended_at', null);
+  await boss.db.rpc('return_tools',
+    { p_loan_ids: open!.map((l) => l.id), p_photo_path: await photo(boss) });
+  assert.equal((await set(veli.id, false)).error, null);
+  assert.deepEqual((await veli.db.from('tool_overview').select('*')).data, []);
+  assert.equal((await veli.db.rpc('take_tools',
+    { p_photo_path: 'x', p_due_at: soon(), p_items: [] })).error?.message, 'not_member');
+});
