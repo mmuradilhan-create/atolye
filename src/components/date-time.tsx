@@ -15,11 +15,14 @@ const limits = () => ({ minimumDate: new Date(), maximumDate: new Date(Date.now(
 export function DateTime({ value, onChange }: Props) {
   if (Platform.OS === 'ios') {
     return (
-      <DateTimePicker
-        value={value} mode="datetime" display="inline" locale="tr-TR" minuteInterval={5}
-        {...limits()} accentColor={color.green} themeVariant="light"
-        onValueChange={(_e, date) => onChange(date)}
-      />
+      // Takvimin genişliğini iOS belirler, satırı doldurmaz; ortalanmazsa sola yapışık kalır.
+      <View style={{ alignItems: 'center' }}>
+        <DateTimePicker
+          value={value} mode="datetime" display="inline" locale="tr-TR" minuteInterval={5}
+          {...limits()} accentColor={color.green} themeVariant="light"
+          onValueChange={(_e, date) => onChange(date)}
+        />
+      </View>
     );
   }
   const pickDate = () => DateTimePickerAndroid.open({

@@ -30,12 +30,12 @@ function Gate({ children }: { children: ReactNode }) {
   const { me, error, refresh, signOut } = useSession();
   if (error) {
     return (
-      <Page footer={<Button kind="plain" label="Çıkış yap" onPress={signOut} />}>
+      <Page noHeader footer={<Button kind="plain" label="Çıkış yap" onPress={signOut} />}>
         <Notice tone="error" text={error} action="Tekrar dene" onAction={refresh} />
       </Page>
     );
   }
-  if (me === undefined) return <Page><Loading /></Page>;
+  if (me === undefined) return <Page noHeader><Loading /></Page>;
   if (me === null) return children;
   return (
     <ToolsProvider key={me.id}>

@@ -67,7 +67,7 @@ export default function Report() {
         </View>
       </View>
       <Field label="Not (isteğe bağlı)" multiline maxLength={450} value={note} onChangeText={setNote}
-        placeholder={text.hint} />
+        placeholder={text.hint} returnKeyType="done" submitBehavior="blurAndSubmit" />
     </Page>
   );
 }

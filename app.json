@@ -11,7 +11,11 @@
     "ios": {
       "bundleIdentifier": "com.atolye.alettakip",
       "supportsTablet": true,
-      "infoPlist": { "ITSAppUsesNonExemptEncryption": false }
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleDevelopmentRegion": "tr",
+        "CFBundleLocalizations": ["tr"]
+      }
     },
     "android": {
       "package": "com.atolye.alettakip",

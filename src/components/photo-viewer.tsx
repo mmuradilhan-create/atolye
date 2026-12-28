@@ -27,6 +27,7 @@ export function PhotoViewer({ path, caption, onClose }: {
   const [url, setUrl] = useState<string | null>(null);
   const [fullUrl, setFullUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [shown, setShown] = useState(false);
   useEffect(() => {
     let live = true;
     backend.photoUrl(path).then(
@@ -83,8 +84,9 @@ export function PhotoViewer({ path, caption, onClose }: {
 
   return (
     <Modal visible animationType="fade" statusBarTranslucent navigationBarTranslucent
-      onRequestClose={onClose}>
-      <StatusBar style="light" />
+      onShow={() => setShown(true)} onRequestClose={onClose}>
+      {/* iPhone, pencere açılmadan istenen rengi yok sayar; saat siyah zeminde kaybolurdu. */}
+      {shown && <StatusBar style="light" />}
       <GestureHandlerRootView style={[styles.root, { paddingTop: insets.top }]}>
         <GestureDetector gesture={gesture}>
           <View style={styles.area} collapsable={false}
