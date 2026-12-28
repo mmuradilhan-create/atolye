@@ -6,6 +6,14 @@ export type Recognition = { recognitionId: string | null; tools: Detection[] };
 
 export type ReturnCheck = { checkId: string | null; tools: Checked[] };
 
+export type ReturnInput = {
+  loanIds: string[];
+  photoPath: string;
+  checkId: string | null;
+  /** Ödünç kimliği → aletin bu fotoğraftan kesilmiş hali. Aletin ana fotoğrafı olur. */
+  crops: Record<string, string>;
+};
+
 export type TakeInput = {
   photoPath: string;
   dueAt: Date;
@@ -37,7 +45,7 @@ export interface Backend {
   photoUrl(path: string): Promise<string>;
 
   take(input: TakeInput): Promise<void>;
-  giveBack(loanIds: string[], photoPath: string, checkId: string | null): Promise<void>;
+  giveBack(input: ReturnInput): Promise<void>;
   extend(loanId: string, dueAt: Date): Promise<void>;
   report(toolId: string, status: 'lost' | 'broken', note: string): Promise<void>;
 

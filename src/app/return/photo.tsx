@@ -7,7 +7,7 @@ import { Button, Card, Choice, Loading, Notice, Page, T } from '@/components/ui'
 import { backend } from '@/lib/backend';
 import type { ReturnCheck } from '@/lib/backend/types';
 import { AppError, toAppError } from '@/lib/errors';
-import { normalizePhoto, photoForRecognition, type RawPhoto } from '@/lib/photo';
+import { cropPhoto, normalizePhoto, photoForRecognition, type RawPhoto } from '@/lib/photo';
 import { fullName } from '@/lib/tools';
 import type { Checked } from '@/lib/types';
 import { useMe } from '@/state/session';
@@ -72,8 +72,21 @@ export default function ReturnPhoto() {
     setBusy(true);
     setError(null);
     try {
-      const path = await backend.uploadPhoto(await normalizePhoto(photo));
-      await backend.giveBack(returning, path, typeof check === 'object' ? check.checkId : null);
+      const crops: Record<string, string> = {};
+      const [photoPath] = await Promise.all([
+        normalizePhoto(photo).then((p) => backend.uploadPhoto(p)),
+        ...tools.filter((t) => t.box && returning.includes(t.loanId)).map(async (t) => {
+          try {
+            crops[t.loanId] = await backend.uploadPhoto(await cropPhoto(photo, t.box!));
+          } catch (e) {
+            toAppError(e); // Kesilen parça olmasa da bırakma sürer, alet eski fotoğrafında kalır.
+          }
+        }),
+      ]);
+      await backend.giveBack({
+        loanIds: returning, photoPath, crops,
+        checkId: typeof check === 'object' ? check.checkId : null,
+      });
       await refresh();
       const rest = kept.length ? ` ${kept.length} alet hâlâ ${own ? 'sende' : 'dışarıda'}.` : '';
       router.dismissTo({

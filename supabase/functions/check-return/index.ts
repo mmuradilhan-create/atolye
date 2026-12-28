@@ -1,4 +1,4 @@
-// POST { base64, width, height, loanIds } → { checkId, tools: { loan_id, seen, missing }[] }
+// POST { base64, width, height, loanIds } → { checkId, tools: { loan_id, seen, missing, box }[] }
 //
 // Bırakma fotoğrafını alış fotoğrafıyla karşılaştırır. Yalnızca söyler, kaydı değiştirmez:
 // aletin düşmesi kişinin onayıyla return_tools içinde olur.
@@ -57,7 +57,7 @@ Deno.serve(async (req) => {
     caller,
     "return",
     (model) => buildRequest(model, photo, expected, takenPhotos),
-    (message) => readAnswer(message, expected),
+    (message) => readAnswer(message, photo, expected),
   );
   if (answer instanceof Response) return answer;
   return json({ checkId: answer.recordId, tools: answer.value });

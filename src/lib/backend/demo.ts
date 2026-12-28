@@ -5,7 +5,7 @@ import { typeKey } from '../tools';
 import type {
   Detection, EventKind, Invite, Photo, Profile, Role, ToolEvent, ToolUnit,
 } from '../types';
-import type { Backend, ReturnCheck, TakeInput } from './types';
+import type { Backend, ReturnCheck, ReturnInput, TakeInput } from './types';
 
 const HOUR = 3_600_000;
 const ME = 'demo-me';
@@ -130,7 +130,7 @@ export class DemoBackend implements Backend {
     return {
       checkId: null,
       tools: loanIds.map((loanId) =>
-        ({ loanId, seen: loanId === last ? 'no' as const : 'yes' as const, missing: null })),
+        ({ loanId, seen: loanId === last ? 'no' as const : 'yes' as const, missing: null, box: null })),
     };
   }
   async uploadPhoto(photo: Photo) { return photo.uri; }
@@ -159,7 +159,7 @@ export class DemoBackend implements Backend {
       this.lend(u, ME, dueAt, item.photoPath);
     }
   }
-  async giveBack(loanIds: string[], photoPath: string) {
+  async giveBack({ loanIds, photoPath }: ReturnInput) {
     for (const u of this.data.filter((x) => x.loanId && loanIds.includes(x.loanId))) {
       this.close(u, 'available');
       this.note(u.toolId, 'returned', ME, { photoPath });

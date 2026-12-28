@@ -4,8 +4,8 @@ import { randomUUID } from 'expo-crypto';
 import { AppState, Platform } from 'react-native';
 
 import { AppError, toAppError } from '../errors';
-import type { Checked, EventKind, Photo, Role, TakeItem, ToolEvent, ToolStatus, ToolUnit } from '../types';
-import type { Backend, Recognition, ReturnCheck, TakeInput } from './types';
+import type { Box, Checked, EventKind, Photo, Role, TakeItem, ToolEvent, ToolStatus, ToolUnit } from '../types';
+import type { Backend, Recognition, ReturnCheck, ReturnInput, TakeInput } from './types';
 
 const BUCKET = 'photos';
 const PAGE = 1000;
@@ -174,14 +174,14 @@ export class SupabaseBackend implements Backend {
   async checkReturn(photo: Photo, loanIds: string[]): Promise<ReturnCheck> {
     type Reply = {
       checkId: string | null;
-      tools: { loan_id: string; seen: Checked['seen']; missing: string | null }[];
+      tools: { loan_id: string; seen: Checked['seen']; missing: string | null; box: Box | null }[];
     };
     const { checkId, tools } = await this.call<Reply>('check-return', {
       base64: photo.base64, width: photo.width, height: photo.height, loanIds,
     });
     return {
       checkId,
-      tools: tools.map((t) => ({ loanId: t.loan_id, seen: t.seen, missing: t.missing })),
+      tools: tools.map((t) => ({ loanId: t.loan_id, seen: t.seen, missing: t.missing, box: t.box })),
     };
   }
 
@@ -234,9 +234,10 @@ export class SupabaseBackend implements Backend {
       p_recognition_id: recognitionId,
     });
   }
-  giveBack(loanIds: string[], photoPath: string, checkId: string | null) {
-    return this.rpc('return_tools',
-      { p_loan_ids: loanIds, p_photo_path: photoPath, p_check_id: checkId });
+  giveBack({ loanIds, photoPath, checkId, crops }: ReturnInput) {
+    return this.rpc('return_tools', {
+      p_loan_ids: loanIds, p_photo_path: photoPath, p_check_id: checkId, p_crops: crops,
+    });
   }
   extend(loanId: string, dueAt: Date) {
     return this.rpc('extend_loan', { p_loan_id: loanId, p_due_at: dueAt.toISOString() });

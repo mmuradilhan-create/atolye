@@ -72,6 +72,8 @@ export type Checked = {
   loanId: string;
   seen: 'yes' | 'no' | 'unsure';
   missing: string | null;
+  /** Bırakma fotoğrafındaki yeri. */
+  box: Box | null;
 };
 
 export type TakeItem = { photoPath: string | null } & (

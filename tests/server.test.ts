@@ -364,15 +364,16 @@ test('bırakma kontrolü: görünmeyen alet söylenir, yine de bırakılırsa ge
 
   // Liste ada göre sıralı gider: 1 Lokma takımı, 2 Pense, 3 Tornavida. Cevapsız kalan "emin değil" olur.
   reply = answer([
-    { no: 1, seen: 'yes', missing: '10 mm lokma' },
-    { no: 3, seen: 'no', missing: 'uydurma' },
+    { no: 1, seen: 'yes', missing: '10 mm lokma', box: { x1: 100, y1: 60, x2: 300, y2: 180 } },
+    { no: 3, seen: 'no', missing: 'uydurma', box: { x1: 1, y1: 1, x2: 90, y2: 90 } },
   ]);
   const { data, error } = await ali.db.functions.invoke('check-return', { body });
   assert.equal(error, null);
   assert.deepEqual(data.tools, [
-    { loan_id: ids[1], seen: 'yes', missing: '10 mm lokma' },
-    { loan_id: ids[0], seen: 'unsure', missing: null },
-    { loan_id: ids[2], seen: 'no', missing: null },
+    { loan_id: ids[1], seen: 'yes', missing: '10 mm lokma',
+      box: { x: 0.1, y: 0.1, width: 0.19999999999999998, height: 0.19999999999999998 } },
+    { loan_id: ids[0], seen: 'unsure', missing: null, box: null },
+    { loan_id: ids[2], seen: 'no', missing: null, box: null },
   ]);
   const images = lastRequest.messages[0].content.filter((c: any) => c.type === 'image');
   assert.equal(images.length, 2, 'alış ve bırakma fotoğrafı birlikte gider');
@@ -405,6 +406,27 @@ test('bırakma kontrolü: görünmeyen alet söylenir, yine de bırakılırsa ge
   await take(ali, [{ kind: 'existing', type_id: (await units(ali, yok))[0].type_id }]);
   assert.equal((await ali.db.rpc('return_tools',
     { p_loan_ids: [await loan(yok)], p_photo_path: await photo(ali) })).error, null);
+});
+
+test('ana fotoğraf en son çekilenden yenilenir, parça yoksa eskisi kalır', async () => {
+  const n = name('Rende');
+  const [ilk, ikinci, son] = [await photo(ali), await photo(ali), await photo(ali)];
+  const main = async () => (await units(ali, n))[0].photo_path;
+  const back = async (crop: string | null) => {
+    const loan = (await units(ali, n))[0].loan_id;
+    return ali.db.rpc('return_tools', { p_loan_ids: [loan], p_photo_path: await photo(ali),
+      p_check_id: null, ...(crop && { p_crops: { [loan]: crop } }) });
+  };
+  await take(ali, [{ kind: 'new_type', name: n, category: 'Kesim', photo_path: ilk }]);
+  assert.equal(await main(), ilk);
+  assert.equal((await back(null)).error, null);
+  assert.equal(await main(), ilk);
+  const type_id = (await units(ali, n))[0].type_id;
+  await take(ali, [{ kind: 'existing', type_id, photo_path: ikinci }]);
+  assert.equal(await main(), ikinci);
+  assert.equal((await back(await photo(veli))).error?.message, 'photo_missing');
+  assert.equal((await back(son)).error, null);
+  assert.equal(await main(), son);
 });
 
 test('şifreyi yalnızca sorumlu sıfırlar; kapatılan hesap hiçbir şey göremez', async () => {

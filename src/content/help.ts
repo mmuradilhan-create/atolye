@@ -34,7 +34,7 @@ export const HELP: HelpSection[] = [
       'Uygulama fotoğrafı alırken çektiğinle karşılaştırır. Eksik bir alet varsa adını söyler. Unuttuysan yerine koyup yeniden çek.',
       'Sonucu kontrol et ve Bıraktım düğmesine bas.',
     ],
-    note: 'Fotoğrafta görünmeyen alet, sen aksini seçmedikçe üstünde kalır. Bıraktım, fotoğrafta çıkmadı dersen bu, aletin geçmişine yazılır. Bırakma fotoğrafı da geçmişte durur. Alet sonradan bulunamazsa en son nereye bırakıldığına buradan bakılır.',
+    note: 'Fotoğrafta görünmeyen alet, sen aksini seçmedikçe üstünde kalır. Bıraktım, fotoğrafta çıkmadı dersen bu, aletin geçmişine yazılır. Bırakma fotoğrafı da geçmişte durur. Alet sonradan bulunamazsa en son nereye bırakıldığına buradan bakılır. Aletin ekranındaki büyük fotoğraf da her alışta ve bırakışta yenilenir.',
   },
   {
     title: 'Süre ve hatırlatmalar',

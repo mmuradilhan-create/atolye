@@ -20,6 +20,23 @@ export function checkPhoto(value: unknown): Photo {
   return { base64: v.base64!, width: v.width!, height: v.height! };
 }
 
+/** Fotoğrafın 0-1 arası oranları; uygulama orijinal fotoğrafı buna göre keser. */
+export type Box = { x: number; y: number; width: number; height: number };
+
+/** Modelin verdiği pikselleri orana çevirir; kutu bozuksa null. */
+export function toBox(
+  c: { x1: number; y1: number; x2: number; y2: number },
+  photo: Photo,
+): Box | null {
+  const clamp = (n: number, max: number) => Math.min(Math.max(n, 0), max) / max;
+  const left = clamp(Math.min(c.x1, c.x2), photo.width);
+  const right = clamp(Math.max(c.x1, c.x2), photo.width);
+  const top = clamp(Math.min(c.y1, c.y2), photo.height);
+  const bottom = clamp(Math.max(c.y1, c.y2), photo.height);
+  const usable = right - left > 0.005 && bottom - top > 0.005;
+  return usable ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+}
+
 // Fotoğraf Files API'ye yüklenmez, yalnızca istekle birlikte gider: orada dosya kalmaz.
 export const imageBlock = (base64: string) => ({
   type: "image" as const,

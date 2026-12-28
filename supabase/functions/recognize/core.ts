@@ -4,7 +4,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { CATEGORIES } from "../_shared/categories.ts";
 import { parseAnswer } from "../_shared/claude.ts";
-import { imageBlock, type Photo } from "../_shared/photo.ts";
+import { type Box, imageBlock, type Photo, toBox } from "../_shared/photo.ts";
 
 export type CatalogType = {
   id: string;
@@ -20,8 +20,7 @@ export type Detection = {
   /** Kayıtlı listede karşılığı varsa türün kimliği. */
   typeId: string | null;
   sure: boolean;
-  /** Fotoğrafın 0-1 arası oranları; uygulama orijinal fotoğrafı buna göre keser. */
-  box: { x: number; y: number; width: number; height: number };
+  box: Box;
 };
 
 const Output = z.object({
@@ -108,26 +107,18 @@ export function readAnswer(
   photo: Photo,
   catalog: CatalogType[],
 ): Detection[] {
-  const clamp = (n: number, max: number) => Math.min(Math.max(n, 0), max) / max;
   return parseAnswer(message, Output).tools.flatMap((t) => {
-    const left = clamp(Math.min(t.x1, t.x2), photo.width);
-    const right = clamp(Math.max(t.x1, t.x2), photo.width);
-    const top = clamp(Math.min(t.y1, t.y2), photo.height);
-    const bottom = clamp(Math.max(t.y1, t.y2), photo.height);
     const match = t.list_no === null ? undefined : catalog[t.list_no - 1];
     const name = (match?.name ?? t.name).trim().slice(0, 80);
     if (name.length < 2) return [];
-    // Kutu bozuksa aleti atma; tüm fotoğrafı kullan, kullanıcı yine de görsün.
-    const usable = right - left > 0.005 && bottom - top > 0.005;
     return [{
       name,
       size: match ? match.size : t.size?.trim().slice(0, 40) || null,
       category: match?.category ?? t.category,
       typeId: match?.id ?? null,
       sure: t.sure,
-      box: usable
-        ? { x: left, y: top, width: right - left, height: bottom - top }
-        : { x: 0, y: 0, width: 1, height: 1 },
+      // Kutu bozuksa aleti atma; tüm fotoğrafı kullan, kullanıcı yine de görsün.
+      box: toBox(t, photo) ?? { x: 0, y: 0, width: 1, height: 1 },
     }];
   }).slice(0, 50);
 }
