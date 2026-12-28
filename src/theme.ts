@@ -6,12 +6,23 @@ export const color = {
   page: '#ECEFEA',
   surface: '#FFFFFF',
   ink: '#1B2420',
-  quiet: '#55625B',
+  quiet: '#48554E',
+  /** Yazı kutusunun içindeki örnek yazı. */
+  hint: '#66736B',
+  /** Ayırma çizgisi. */
   line: '#D3DAD2',
+  /** Basılacak yerin kenarı. */
+  edge: '#AFBAB2',
+  /** Yazı kutusunun kenarı; boş kutu parlak ışıkta da seçilsin diye koyu. */
+  field: '#7C8881',
+  /** Basılı ve kapalı düğmenin, fotoğrafsız aletin zemini. */
+  sunk: '#DDE3DB',
   green: '#2F5D50',
+  greenDown: '#214439',
   greenTint: '#DDE9E2',
   onGreen: '#FFFFFF',
   yellow: '#F2B705',
+  yellowDown: '#D49E00',
   yellowTint: '#FCF0C4',
   onYellow: '#1B2420',
   amber: '#8A5A00',
@@ -20,15 +31,19 @@ export const color = {
 } as const;
 
 export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 24, xxl: 32 } as const;
-export const radius = { s: 8, m: 12, l: 18 } as const;
+export const radius = { s: 10, m: 14, l: 20 } as const;
 
 /** Geniş ekranda (tablet, tarayıcı) içerik bu genişlikte kalır. */
 export const MAX_WIDTH = 620;
 
-export const shadow = Platform.select({
-  web: { boxShadow: '0 1px 2px rgba(27,36,32,0.08)' },
-  default: {
-    shadowColor: '#1B2420', shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
-  },
-});
+/** Kart kenarı: gölge parlak ışıkta kaybolur, ince çizgi kalır. */
+export const shadow = {
+  borderWidth: 1, borderColor: 'rgba(27,36,32,0.11)',
+  ...Platform.select({
+    web: { boxShadow: '0 1px 3px rgba(27,36,32,0.08)' },
+    default: {
+      shadowColor: '#1B2420', shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 },
+      elevation: 1,
+    },
+  }),
+};

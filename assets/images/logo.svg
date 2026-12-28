@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#F2B705"/>
+  <g transform="translate(3.7 33.9) scale(0.9411)">
+    <mask id="agiz" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><rect width="1024" height="1024" fill="#fff"/>
+      <path transform="translate(712.8 392.9) rotate(-50)" d="M220 -64H-10a64 64 0 0 0 0 128H220z" fill="#000"/></mask>
+    <g mask="url(#agiz)"><path d="M260.3,560.3L430,730L712.8,392.9" fill="none" stroke="#1B2420" stroke-width="136" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="712.8" cy="392.9" r="175" fill="#1B2420"/></g>
+  </g>
+</svg>
