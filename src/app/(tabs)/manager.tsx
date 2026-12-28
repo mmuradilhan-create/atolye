@@ -1,6 +1,6 @@
 import { router, Tabs } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Share, StyleSheet, View } from 'react-native';
+import { Pressable, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { HeaderButton, HeaderButtons } from '@/components/header-button';
 import { ToolRow } from '@/components/tool-row';
@@ -143,6 +143,9 @@ function Person({ list, nameOf }: { list: LoanedUnit[]; nameOf: (u: ToolUnit) =>
   const { holderId, holderName } = list[0];
   const self = useMe().id === holderId;
   const [expanded, setExpanded] = useState(false);
+  // Ad en az bu kadar yer bulamazsa Hatırlat alt satıra iner. Yazı büyüdükçe adın yeri de büyür,
+  // yoksa kelime ortadan bölünür.
+  const nameWidth = 120 * Math.min(Math.max(useWindowDimensions().fontScale, 1), 1.8);
   // Liste dönüş zamanına göre sıralı gelir; gecikenler baştadır.
   const late = list.filter(isLate);
   const limit = Math.max(SHOWN, late.length);
@@ -165,7 +168,7 @@ function Person({ list, nameOf }: { list: LoanedUnit[]; nameOf: (u: ToolUnit) =>
             {holderName.trim().charAt(0).toLocaleUpperCase('tr')}
           </T>
         </View>
-        <View style={styles.name}>
+        <View style={[styles.name, { flexBasis: nameWidth }]}>
           <T v="strong">{self ? `${holderName} (sen)` : holderName}</T>
           <T v="small" tint={late.length ? color.red : color.quiet}>
             {late.length === 0 ? `${list.length} alet`
@@ -218,8 +221,7 @@ const styles = StyleSheet.create({
     width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
     backgroundColor: color.greenTint,
   },
-  // Ad en az bu kadar yer bulamazsa Hatırlat alt satıra iner.
-  name: { flexGrow: 1, flexShrink: 1, flexBasis: 120 },
+  name: { flexGrow: 1, flexShrink: 1 },
   more: {
     minHeight: 48, justifyContent: 'center', borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.line,
