@@ -3,13 +3,14 @@ import { createContext, use, useCallback, useEffect, useMemo, useState, type Rea
 import { backend } from '@/lib/backend';
 import { toAppError } from '@/lib/errors';
 import { clearReminders } from '@/lib/reminders';
-import type { Profile } from '@/lib/types';
+import type { Me } from '@/lib/types';
 
 type Session = {
   /** undefined: henüz bilinmiyor, null: giriş yok. */
-  me: Profile | null | undefined;
+  me: Me | null | undefined;
   error: string | null;
-  retry: () => void;
+  /** Kişinin kaydını sunucudan yeniden okur. */
+  refresh: () => void;
   signOut: () => Promise<void>;
 };
 
@@ -22,7 +23,7 @@ export function useSession(): Session {
 }
 
 /** Yalnızca giriş yapılmış ekranlarda kullanılır. */
-export function useMe(): Profile {
+export function useMe(): Me {
   const { me } = useSession();
   if (!me) throw new Error('Giriş yapılmamış');
   return me;
@@ -30,7 +31,7 @@ export function useMe(): Profile {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [userId, setUserId] = useState<string | null | undefined>(undefined);
-  const [me, setMe] = useState<Profile | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -62,7 +63,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       : userId === null ? null
       : me?.id === userId ? me : undefined,
     error: userId ? error : null,
-    retry: () => { setError(null); setAttempt((n) => n + 1); },
+    refresh: () => { setError(null); setAttempt((n) => n + 1); },
     signOut,
   }), [userId, me, error, signOut]);
 

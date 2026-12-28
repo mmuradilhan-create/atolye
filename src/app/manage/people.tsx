@@ -10,10 +10,10 @@ import type { Invite, Profile, Role } from '@/lib/types';
 import { useMe } from '@/state/session';
 import { color, space } from '@/theme';
 
-const share = (i: Pick<Invite, 'email' | 'code'>) =>
+const share = (workshop: string, i: Pick<Invite, 'email' | 'code'>) =>
   Share.share({
     message: [
-      'Atölye uygulamasına davetlisin.',
+      `${workshop} seni Atölye uygulamasına davet ediyor.`,
       backend.installUrl && `Android için indir: ${backend.installUrl}`,
       `E-posta: ${i.email}`,
       `Davet kodu: ${i.code}`,
@@ -72,7 +72,7 @@ export default function People() {
           <T v="title" selectable style={{ letterSpacing: 3 }}>{i.code}</T>
           <View style={{ flexDirection: 'row', gap: space.s }}>
             <Button kind="plain" icon="share-variant" label="Paylaş" style={{ flex: 1 }}
-              onPress={() => share(i)} />
+              onPress={() => share(me.workshop, i)} />
             <Button kind="danger" label="İptal et" style={{ flex: 1 }} disabled={busy}
               onPress={() => act(() => backend.cancelInvite(i.email))} />
           </View>

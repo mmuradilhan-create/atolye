@@ -37,19 +37,31 @@ Gerekenler: bir Supabase projesi ve bir Claude API anahtarı (Claude Console).
    npx supabase functions deploy --use-api
    ```
 
-4. **İlk sorumlu.** Supabase panelindeki SQL Editor'de kendi bilgilerinle ve kendi seçeceğin 8 haneli kodla çalıştır:
+4. **İlk atölye.** Supabase panelindeki SQL Editor'de kendi bilgilerinle ve kendi seçeceğin 8 haneli kodla çalıştır:
 
    ```sql
-   insert into public.invites (email, full_name, role, code)
-   values ('sen@ornek.com', 'Ad Soyad', 'manager', 'XXXXXXXX');
+   insert into public.invites (email, full_name, role, code, workshop_name)
+   values ('sen@ornek.com', 'Ad Soyad', 'manager', 'XXXXXXXX', 'Atölyenin adı');
    ```
 
    E-posta küçük harf, kod büyük harf ve rakam olmalı. Uygulamada "Davet kodum var" ile hesabını aç.
-   İlk sorumlu admin olur: sorumlu atamak, hesap kapatmak ve geçici şifre vermek yalnızca onun yetkisidir.
+   Bu davet yeni bir atölye açar, kullanan kişi de onun admini olur: sorumlu atamak, hesap kapatmak ve geçici şifre vermek yalnızca onun yetkisidir.
    Diğer herkesi uygulamadaki Sorumlu sekmesinden davet et.
 
 5. **Uygulama.** `.env.example` dosyasını `.env.local` adıyla kopyala. Proje adresini ve
    *publishable* anahtarı yaz. Gizli (*secret*) anahtarı buraya yazma: buradaki her şey telefona iner.
+
+## Birden çok atölye
+
+Bütün atölyeler aynı sunucuyu kullanır ama birbirini görmez. Kişi tek bir atölyeye bağlıdır.
+
+- Yeni atölye, kurulumun 4. adımındaki gibi atölye adı yazılmış bir davetle açılır.
+- Uygulamadaki "Yeni atölye aç" seçeneği kapalı gelir. Açmak için:
+  `update public.app_settings set signup_open = true;`
+  Açmadan önce e-posta onayı, atölye başına tanıma sınırı ve ödeme hazır olmalı. Açıkken herkes hesap
+  açabilir ve her tanıma isteği API hesabından düşer.
+- Yeni tablo eklerken: `workshop_id` sütunu, okuma kuralı ve `tests/server.test.ts` içindeki yalıtım
+  testine satır şart. Fonksiyonlarda `caller.admin` ile yapılan sorguyu `caller.workshopId` ile süz.
 
 ## Tanıma modeli
 

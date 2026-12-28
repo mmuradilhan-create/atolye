@@ -5,7 +5,7 @@ Atölyedeki kayıtlı aletlerin kaybolmasını önlemek. Her aletin o anda kimde
 
 ## Kararlar
 - Mobil uygulama, Android ve iOS. Atölyede internet var, uygulama çevrimiçi çalışır.
-- 15-20 kişilik atölye ekibi kullanır; herkese açık değildir.
+- Mağazalarda yayınlanacak, birden çok atölye kullanacak. Atölyeler birbirini görmez. **Yalnızca atölye sahibi öder**, ekibi ücretsiz kullanır.
 - İki rol: **kullanıcı** (alır, bırakır) ve **sorumlu** (ayrıca listeyi ve kişileri yönetir). Kişileri sorumlu davet eder. Sorumlulardan biri **admin** olur; sorumlu atamak, hesap kapatmak ve geçici şifre vermek yalnızca onda.
 - Aletler fotoğraftan Claude API ile tanınır. En iyi tanıyan Opus modeli kullanılır.
 - **Önceden girilen alet listesi yok.** Liste, ekip alet aldıkça oluşur; her alet fotoğraftan kesilip adıyla kaydedilir.
@@ -46,10 +46,14 @@ Atölyedeki kayıtlı aletlerin kaybolmasını önlemek. Her aletin o anda kimde
 - [x] Veritabanı, yetkiler, ödünç kuralları
 - [x] Tanıma fonksiyonu (sahte cevapla denendi)
 - [x] Ekranlar, Yardım, tanıtım dokümanı
-- [ ] Supabase projesi ve Claude API anahtarı ([README](README.md#kurulum))
-- [ ] **Gerçek alet fotoğraflarıyla tanıma doğruluğunu ölçmek**
-- [ ] Gerçek telefonda deneme: kamera, hatırlatmalar, tarih seçici
-- [ ] Ekiple deneme: Android'de APK, iOS'ta TestFlight
+- [x] Supabase projesi, Claude API anahtarı, Android'de ilk deneme
+- [x] Çoklu atölye altyapısı (uygulamadan atölye açma kapalı duruyor)
+- [ ] E-postayla şifre yenileme ve e-posta onayı
+- [ ] Atölye başına aylık fotoğraf sınırı
+- [ ] Sorumluya gecikme bildirimi, yedekleme
+- [ ] Mağaza denemesi: TestFlight ve Play kapalı test (iPhone'da ilk deneme)
+- [ ] Abonelik, gizlilik metni, uygulamadan hesap silme
+- [ ] Yayın
 
 ### Sonraya kalanlar
-Sorumluya gecikme bildirimi, QR etiket, raporlar, internetsiz kullanım, birden fazla atölye
+QR etiket, raporlar, internetsiz kullanım, bırakmada önce ucuz modelle bakmak

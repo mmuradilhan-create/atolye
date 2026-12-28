@@ -24,6 +24,11 @@ Deno.serve(async (req) => {
   const userId = body?.userId;
   if (typeof userId !== "string") return json({ error: "not_found" }, 400);
 
+  // Şifre servis yetkisiyle değişir; kişi adminin kendi atölyesinden değilse dokunulmaz.
+  const target = await caller.admin.from("profiles").select("id")
+    .eq("id", userId).eq("workshop_id", caller.workshopId).maybeSingle();
+  if (!target.data) return json({ error: "not_found" }, 400);
+
   const password = temporaryPassword();
   const { error } = await caller.admin.auth.admin.updateUserById(userId, { password });
   if (error) {

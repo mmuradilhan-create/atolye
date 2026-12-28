@@ -27,11 +27,11 @@ export default function RootLayout() {
 
 /** Oturum belli olana kadar bekletir; içerideyse alet verisini yükler. */
 function Gate({ children }: { children: ReactNode }) {
-  const { me, error, retry, signOut } = useSession();
+  const { me, error, refresh, signOut } = useSession();
   if (error) {
     return (
       <Page footer={<Button kind="plain" label="Çıkış yap" onPress={signOut} />}>
-        <Notice tone="error" text={error} action="Tekrar dene" onAction={retry} />
+        <Notice tone="error" text={error} action="Tekrar dene" onAction={refresh} />
       </Page>
     );
   }

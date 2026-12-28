@@ -3,9 +3,9 @@
 import { AppError } from '../errors';
 import { typeKey } from '../tools';
 import type {
-  Detection, EventKind, Invite, Photo, Profile, Role, ToolEvent, ToolUnit,
+  Detection, EventKind, Invite, Me, Photo, Profile, Role, ToolEvent, ToolUnit,
 } from '../types';
-import type { Backend, ReturnCheck, ReturnInput, TakeInput } from './types';
+import type { Backend, NewWorkshop, ReturnCheck, ReturnInput, TakeInput } from './types';
 
 const HOUR = 3_600_000;
 const ME = 'demo-me';
@@ -25,6 +25,7 @@ export class DemoBackend implements Backend {
     { id: 'demo-2', fullName: 'Zeynep Kaya', role: 'member', active: true, isAdmin: false },
   ];
   private pending: Invite[] = [];
+  private workshop = 'Deneme Atölyesi';
 
   constructor() {
     const seed = (
@@ -99,9 +100,15 @@ export class DemoBackend implements Backend {
   }
   async signIn() { this.listener?.(ME); }
   async join() { this.listener?.(ME); }
+  async signupOpen() { return true; }
+  async openWorkshop({ workshop, fullName }: NewWorkshop) {
+    this.workshop = workshop.trim();
+    this.team[0].fullName = fullName.trim();
+    this.listener?.(ME);
+  }
   async signOut() { this.listener?.(null); }
   async changePassword() {}
-  async profile() { return this.team[0]; }
+  async profile(): Promise<Me> { return { ...this.team[0], workshop: this.workshop }; }
 
   async units() { return this.data.map((u) => ({ ...u })); }
   async events(toolId: string) { return this.log.get(toolId) ?? []; }
@@ -199,6 +206,7 @@ export class DemoBackend implements Backend {
       .forEach((u) => Object.assign(u, { typeId: into, name, size, category, unitNo: ++no }));
   }
 
+  async renameWorkshop(name: string) { this.workshop = name.trim(); }
   async people() { return this.team.map((p) => ({ ...p })); }
   async invites() { return [...this.pending]; }
   async invite(email: string, fullName: string, role: Role) {

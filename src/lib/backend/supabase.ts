@@ -3,9 +3,9 @@ import { createClient, FunctionsHttpError, type SupabaseClient } from '@supabase
 import { randomUUID } from 'expo-crypto';
 import { AppState, Platform } from 'react-native';
 
-import { AppError, toAppError } from '../errors';
-import type { Box, Checked, EventKind, Photo, Role, TakeItem, ToolEvent, ToolStatus, ToolUnit } from '../types';
-import type { Backend, Recognition, ReturnCheck, ReturnInput, TakeInput } from './types';
+import { AppError, type ErrorCode, toAppError } from '../errors';
+import type { Box, Checked, EventKind, Me, Photo, Profile, Role, TakeItem, ToolEvent, ToolStatus, ToolUnit } from '../types';
+import type { Backend, NewWorkshop, Recognition, ReturnCheck, ReturnInput, TakeInput } from './types';
 
 const BUCKET = 'photos';
 const PAGE = 1000;
@@ -17,6 +17,15 @@ type OverviewRow = {
   holder_id: string | null; holder_name: string | null; taken_at: string | null;
   due_at: string | null;
 };
+
+type ProfileRow = {
+  id: string; full_name: string; role: Role; active: boolean; is_admin: boolean;
+  workshop?: { name: string } | null;
+};
+
+const toProfile = (r: ProfileRow): Profile => ({
+  id: r.id, fullName: r.full_name, role: r.role, active: r.active, isAdmin: r.is_admin,
+});
 
 const date = (s: string | null) => (s ? new Date(s) : null);
 
@@ -94,20 +103,33 @@ export class SupabaseBackend implements Backend {
       ? new AppError('login_invalid', error) : toAppError(error);
   }
 
-  async join(email: string, code: string, password: string) {
-    const { data, error } = await this.db.auth.signUp({
-      email: email.trim().toLowerCase(), password,
-      options: { data: { invite_code: code.trim().toUpperCase() } },
+  join(email: string, code: string, password: string) {
+    // Davet tutmazsa veritabanı kaydı reddeder.
+    return this.signUp(email, password, { invite_code: code.trim().toUpperCase() }, 'invite_invalid');
+  }
+
+  async signupOpen() {
+    return (await this.rpc<boolean | null>('workshop_signup_open', {})) === true;
+  }
+
+  async openWorkshop({ workshop, fullName, email, password }: NewWorkshop) {
+    await this.signUp(email, password,
+      { workshop_name: workshop.trim(), full_name: fullName.trim() }, 'signup_closed');
+  }
+
+  private async signUp(email: string, password: string, data: object, refused: ErrorCode) {
+    const { data: created, error } = await this.db.auth.signUp({
+      email: email.trim().toLowerCase(), password, options: { data },
     });
     if (error) {
       if (error.code === 'weak_password') throw new AppError('password_weak', error);
       if (error.code === 'user_already_exists') throw new AppError('already_member', error);
       if (error.code === 'email_address_invalid') throw new AppError('email_invalid', error);
-      // Davet tutmazsa veritabanı kaydı reddeder; sunucu bunu genel bir 500 olarak iletir.
-      if (error.status === 500) throw new AppError('invite_invalid', error);
+      // Veritabanının reddini sunucu genel bir 500 olarak iletir.
+      if (error.status === 500) throw new AppError(refused, error);
       throw toAppError(error);
     }
-    if (!data.session) throw new AppError('unknown', 'E-posta onayı açık kalmış (README → Kurulum)');
+    if (!created.session) throw new AppError('unknown', 'E-posta onayı açık kalmış (README → Kurulum)');
   }
 
   async signOut() {
@@ -123,14 +145,13 @@ export class SupabaseBackend implements Backend {
       ? new AppError('password_weak', error) : toAppError(error);
   }
 
-  async profile(userId: string) {
+  async profile(userId: string): Promise<Me> {
     const row = await run(this.db.from('profiles')
-      .select('id, full_name, role, active, is_admin').eq('id', userId).maybeSingle());
+      .select('id, full_name, role, active, is_admin, workshop:workshops(name)').eq('id', userId)
+      .returns<ProfileRow[]>().maybeSingle());
     if (!row) throw new AppError('not_member');
-    return {
-      id: row.id, fullName: row.full_name, role: row.role as Role, active: row.active,
-      isAdmin: row.is_admin,
-    };
+    // Hesabı kapatılan kişi atölyeyi göremez, kendi kaydını görür.
+    return { ...toProfile(row), workshop: row.workshop?.name ?? '' };
   }
 
   async units() {
@@ -263,12 +284,13 @@ export class SupabaseBackend implements Backend {
     return this.rpc('merge_tool_types', { p_from: from, p_into: into });
   }
 
+  renameWorkshop(name: string) {
+    return this.rpc('rename_workshop', { p_name: name });
+  }
   async people() {
     const rows = await run(this.db.from('profiles')
-      .select('id, full_name, role, active, is_admin').order('full_name'));
-    return (rows ?? []).map((r) => ({
-      id: r.id, fullName: r.full_name, role: r.role as Role, active: r.active, isAdmin: r.is_admin,
-    }));
+      .select('id, full_name, role, active, is_admin').order('full_name').returns<ProfileRow[]>());
+    return (rows ?? []).map(toProfile);
   }
   async invites() {
     const rows = await run(this.db.from('invites')

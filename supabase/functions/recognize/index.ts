@@ -27,7 +27,7 @@ Deno.serve(async (req) => {
   // Yalnızca hâlâ en az bir aleti olan türler; kaldırılanlar önerilmez.
   const types = await caller.admin.from("tool_types")
     .select("id, name, size, category, tools!inner(status)")
-    .neq("tools.status", "removed").order("name").limit(1000);
+    .eq("workshop_id", caller.workshopId).neq("tools.status", "removed").order("name").limit(1000);
   if (types.error) throw types.error;
   const catalog: CatalogType[] = types.data;
 

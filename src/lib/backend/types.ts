@@ -1,5 +1,5 @@
 import type {
-  Checked, Detection, Invite, Photo, Profile, Role, TakeItem, ToolEvent, ToolUnit,
+  Checked, Detection, Invite, Me, Photo, Profile, Role, TakeItem, ToolEvent, ToolUnit,
 } from '../types';
 
 export type Recognition = { recognitionId: string | null; tools: Detection[] };
@@ -13,6 +13,8 @@ export type ReturnInput = {
   /** Ödünç kimliği → aletin bu fotoğraftan kesilmiş hali. Aletin ana fotoğrafı olur. */
   crops: Record<string, string>;
 };
+
+export type NewWorkshop = { workshop: string; fullName: string; email: string; password: string };
 
 export type TakeInput = {
   photoPath: string;
@@ -31,9 +33,13 @@ export interface Backend {
   onSession(listener: (userId: string | null) => void): () => void;
   signIn(email: string, password: string): Promise<void>;
   join(email: string, code: string, password: string): Promise<void>;
+  /** Sunucu yeni atölye açmaya izin veriyor mu? */
+  signupOpen(): Promise<boolean>;
+  /** Yeni atölye açar; açan kişi onun ilk sorumlusu ve admini olur. */
+  openWorkshop(input: NewWorkshop): Promise<void>;
   signOut(): Promise<void>;
   changePassword(password: string): Promise<void>;
-  profile(userId: string): Promise<Profile>;
+  profile(userId: string): Promise<Me>;
 
   units(): Promise<ToolUnit[]>;
   events(toolId: string): Promise<ToolEvent[]>;
@@ -54,6 +60,7 @@ export interface Backend {
   updateType(typeId: string, name: string, size: string | null, category: string): Promise<void>;
   mergeTypes(from: string, into: string): Promise<void>;
 
+  renameWorkshop(name: string): Promise<void>;
   people(): Promise<Profile[]>;
   invites(): Promise<Invite[]>;
   invite(email: string, fullName: string, role: Role): Promise<string>;

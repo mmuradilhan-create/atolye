@@ -31,7 +31,7 @@ export function parseAnswer<T extends z.ZodType>(
  * hata cevabını verir. Fotoğraf kayda yazılmaz.
  */
 export async function ask<T>(
-  { admin, id: userId }: Caller,
+  { admin, id: userId, workshopId }: Caller,
   kind: "take" | "return",
   request: (model: string) => Anthropic.MessageCreateParamsNonStreaming,
   read: (message: Anthropic.Message) => T,
@@ -44,7 +44,7 @@ export async function ask<T>(
 
   const save = async (row: Record<string, unknown>): Promise<string | null> => {
     const { data, error } = await admin.from("recognitions")
-      .insert({ user_id: userId, kind, ...row }).select("id").single();
+      .insert({ user_id: userId, workshop_id: workshopId, kind, ...row }).select("id").single();
     if (error) console.error("recognitions kaydı yazılamadı", error.message);
     return data?.id ?? null;
   };

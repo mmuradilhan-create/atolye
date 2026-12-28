@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
 
   let query = caller.admin.from("loans")
     .select("id, tools(tool_types(name, size)), checkouts(photo_path)")
-    .in("id", loanIds).is("ended_at", null);
+    .in("id", loanIds).eq("workshop_id", caller.workshopId).is("ended_at", null);
   if (caller.role !== "manager") query = query.eq("user_id", caller.id);
   const loans = await query.returns<Loan[]>();
   if (loans.error) throw loans.error;

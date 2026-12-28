@@ -6,6 +6,8 @@ export type Profile = {
   /** Sorumlu atayan, hesap kapatan ve geçici şifre veren sorumlu. */
   isAdmin: boolean;
 };
+/** Giriş yapan kişi. */
+export type Me = Profile & { workshop: string };
 export type Invite = { email: string; fullName: string; role: Role; code: string };
 
 /** Tek bir fiziksel alet: "Pense #2". */
