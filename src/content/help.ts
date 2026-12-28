@@ -30,10 +30,11 @@ export const HELP: HelpSection[] = [
     steps: [
       'Ana ekranda Bırak düğmesine bas.',
       'Bıraktığın aletleri seç.',
-      'Aletleri yerine koy ve bıraktığın yerin fotoğrafını çek.',
-      'Fotoğrafı onayla.',
+      'Aletleri yerine koy ve hepsi görünecek şekilde fotoğrafını çek.',
+      'Uygulama fotoğrafı alırken çektiğinle karşılaştırır. Eksik bir alet varsa adını söyler. Unuttuysan yerine koyup yeniden çek.',
+      'Sonucu kontrol et ve Bıraktım düğmesine bas.',
     ],
-    note: 'Bu fotoğraf aletin geçmişinde durur. Alet sonradan bulunamazsa en son nereye bırakıldığına buradan bakılır.',
+    note: 'Fotoğrafta görünmeyen alet, sen aksini seçmedikçe üstünde kalır. Bıraktım, fotoğrafta çıkmadı dersen bu, aletin geçmişine yazılır. Bırakma fotoğrafı da geçmişte durur. Alet sonradan bulunamazsa en son nereye bırakıldığına buradan bakılır.',
   },
   {
     title: 'Süre ve hatırlatmalar',
@@ -47,7 +48,7 @@ export const HELP: HelpSection[] = [
     title: 'Kayıp, bozuk veya başkasındaki alet',
     points: [
       { title: 'Kayıp veya bozuk', text: 'Aleti listede aç, Kayıp ya da Bozuk düğmesine bas ve kısa bir not yaz. Alet senin üstündeyse üstünden düşer, sorumlu listede görür.' },
-      { title: 'Aradığın alet yerinde yok', text: 'Aletler sekmesinde ara. Kimde olduğunu ve ne zaman getireceğini görürsün.' },
+      { title: 'Aradığın alet yerinde yok', text: 'Aletler sekmesinde adını yaz ya da üstteki kategori düğmelerinden seç. Kimde olduğunu ve ne zaman getireceğini görürsün.' },
       { title: 'Aleti arkadaşından aldın', text: 'Her zamanki gibi Al ile fotoğraf çek. Uygulama aletin onda göründüğünü söyler, Ondan devraldım seçeneğine basınca kayıt sana geçer.' },
     ],
   },
@@ -56,7 +57,7 @@ export const HELP: HelpSection[] = [
     lead: 'Sorumlunun ekranında fazladan bir Sorumlu sekmesi vardır. Buradan:',
     points: [
       { text: 'Dışarıdaki aletleri görür, gecikenler en üstte durur.' },
-      { text: 'Kişi davet eder. Uygulama 8 haneli bir kod verir, kişi bu kodla kendi hesabını açar.' },
+      { text: 'Kişi davet eder. Uygulama 8 haneli bir kod verir. Paylaş düğmesi kodu ve kurulum bağlantısını birlikte gönderir; kişi bu kodla kendi hesabını açar.' },
       { text: 'Yanlış alet adını düzeltir, iki farklı adla kaydolmuş aynı aleti birleştirir, hatalı kaydı kaldırır.' },
       { text: 'Bulunan veya onarılan aleti yeniden kullanıma açar.' },
       { text: 'Bir başkasının üstündeki aleti geri bırakılmış olarak işaretler.' },

@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Button, Loading, Notice, Page } from '@/components/ui';
@@ -12,12 +13,14 @@ import { color } from '@/theme';
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <StatusBar style="dark" />
-      <SessionProvider>
-        <Gate>
-          <Screens />
-        </Gate>
-      </SessionProvider>
+      <KeyboardProvider>
+        <StatusBar style="dark" />
+        <SessionProvider>
+          <Gate>
+            <Screens />
+          </Gate>
+        </SessionProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

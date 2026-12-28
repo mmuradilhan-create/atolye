@@ -5,7 +5,7 @@ import { typeKey } from '../tools';
 import type {
   Detection, EventKind, Invite, Photo, Profile, Role, ToolEvent, ToolUnit,
 } from '../types';
-import type { Backend, TakeInput } from './types';
+import type { Backend, ReturnCheck, TakeInput } from './types';
 
 const HOUR = 3_600_000;
 const ME = 'demo-me';
@@ -15,6 +15,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class DemoBackend implements Backend {
   readonly demo = true;
+  readonly installUrl = null;
   private listener: ((userId: string | null) => void) | null = null;
   private data: ToolUnit[] = [];
   private log = new Map<string, ToolEvent[]>();
@@ -35,12 +36,12 @@ export class DemoBackend implements Backend {
         if (holder) this.lend(unit, holder, new Date(Date.now() + dueHours * HOUR));
       });
     };
-    seed('Pense', null, 'El aleti', [null, null]);
+    seed('Pense', null, 'Pense', [null, null]);
     seed('Akülü matkap', '18 V', 'Elektrikli alet', ['demo-1'], -5);
-    seed('Kombine anahtar', '13 mm', 'El aleti', ['demo-2'], 20);
-    seed('Kombine anahtar', '17 mm', 'El aleti', [null]);
+    seed('Kombine anahtar', '13 mm', 'Anahtar', ['demo-2'], 20);
+    seed('Kombine anahtar', '17 mm', 'Anahtar', [null]);
     seed('Şerit metre', '5 m', 'Ölçüm', [ME, null], 0.7);
-    seed('Avuç taşlama', '115 mm', 'Kesim', [null]);
+    seed('Avuç taşlama', '115 mm', 'Elektrikli alet', [null]);
   }
 
   private addUnit(
@@ -116,11 +117,21 @@ export class DemoBackend implements Backend {
       { ...known('Pense'), sure: true, box: { x: 0.05, y: 0.1, width: 0.4, height: 0.35 } },
       { ...known('Akülü matkap'), sure: true, box: { x: 0.5, y: 0.1, width: 0.45, height: 0.4 } },
       {
-        name: 'Yıldız tornavida', typeId: null, size: null, category: 'El aleti', sure: false,
+        name: 'Yıldız tornavida', typeId: null, size: null, category: 'Tornavida', sure: false,
         box: { x: 0.1, y: 0.55, width: 0.8, height: 0.3 },
       },
     ];
     return { recognitionId: null, tools };
+  }
+  async checkReturn(_photo: Photo, loanIds: string[]): Promise<ReturnCheck> {
+    await wait(900);
+    // Birden çok alet bırakılırken sonuncusu fotoğrafta yokmuş gibi davranır.
+    const last = loanIds.length > 1 ? loanIds.at(-1) : null;
+    return {
+      checkId: null,
+      tools: loanIds.map((loanId) =>
+        ({ loanId, seen: loanId === last ? 'no' as const : 'yes' as const, missing: null })),
+    };
   }
   async uploadPhoto(photo: Photo) { return photo.uri; }
   async photoUrl(path: string) { return path; }

@@ -59,7 +59,9 @@ Anthropic'in modeller sayfasındadır. Model değiştirmek için ayarı yeniden 
 - Seçilen model fotoğrafı uzun kenarı 2576 piksele kadar küçültmeden okumalıdır; yoksa kesilen parçalar kayar.
 - Gönderilenler: küçültülmüş fotoğraf ve kayıtlı alet adları. Kişi adı, e-posta ve konum gönderilmez.
 - `recognitions` tablosunda önerilen ve onaylanan aletler durur; doğruluk buradan ölçülür.
-- Kişi başına günde 80 tanıma sınırı vardır (`supabase/functions/recognize/index.ts`).
+- Bırakma fotoğrafını `check-return` alış fotoğrafıyla karşılaştırır; görünmeyen alet kişinin üstünde kalır.
+- Alış ve bırakma birlikte kişi başına günde 80 istek sınırı vardır (`supabase/functions/_shared/claude.ts`).
+- Kategoriler `supabase/functions/_shared/categories.ts` dosyasındadır; uygulama da aynı dosyayı kullanır.
 
 ## Telefonlara dağıtmak
 
@@ -70,6 +72,12 @@ npx eas-cli@latest build --profile production --platform ios    # TestFlight iç
 
 `.env.local` buluta gitmez; iki `EXPO_PUBLIC_…` değerini Expo hesabındaki ortam değişkenlerine de ekle.
 iOS için ücretli Apple Developer hesabı gerekir; TestFlight sürümü 90 günde bir yenilenir.
+
+### Yeni sürüm
+
+Davet mesajındaki bağlantı `install` fonksiyonudur. Yeni APK çıkınca
+`supabase/functions/install/index.ts` içindeki adresi değiştirip fonksiyonu yükle:
+`npx supabase functions deploy install`. Expo'daki APK bağlantısı 14 gün sonra kapanır.
 
 ## Kontroller
 
@@ -87,4 +95,4 @@ iOS için ücretli Apple Developer hesabı gerekir; TestFlight sürümü 90 gün
 | `src/lib` | Kurallar, sunucu bağlantısı, fotoğraf, hatırlatma |
 | `src/content/help.ts` | Yardım ekranının metni |
 | `supabase/migrations` | Tablolar, yetkiler ve bütün yazma işlemleri |
-| `supabase/functions` | Alet tanıma ve geçici şifre |
+| `supabase/functions` | Alet tanıma, bırakma kontrolü, geçici şifre, kurulum bağlantısı |

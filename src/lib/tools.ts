@@ -51,6 +51,15 @@ export function searchTypes(query: string, types: ToolType[]): ToolType[] {
   });
 }
 
+/** Listedeki kategoriler ve alet sayıları; çok aleti olan önce, "Diğer" sonda. */
+export function countCategories(types: ToolType[]): { name: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const t of types) counts.set(t.category, (counts.get(t.category) ?? 0) + t.units.length);
+  const last = (name: string) => Number(name === 'Diğer');
+  return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) =>
+    last(a.name) - last(b.name) || b.count - a.count || a.name.localeCompare(b.name, 'tr'));
+}
+
 export function isLoaned(u: ToolUnit): u is LoanedUnit {
   return u.loanId !== null && u.dueAt !== null;
 }

@@ -23,7 +23,7 @@ const soon = (hours = 2) => new Date(Date.now() + hours * 3_600_000).toISOString
 const run = Date.now().toString(36);
 
 // Fonksiyonlar konteynerde değil, doğrudan Deno ile çalışır; çağrılar oraya yönlendirilir.
-const PORTS: Record<string, number> = { recognize: 8801, 'reset-password': 8802 };
+const PORTS: Record<string, number> = { recognize: 8801, 'reset-password': 8802, 'check-return': 8803 };
 const route: typeof fetch = (input, init) => {
   const name = String(input).split('/functions/v1/')[1];
   return fetch(name ? `http://127.0.0.1:${PORTS[name]}/` : input, init);
@@ -175,7 +175,7 @@ test('üye tabloya doğrudan yazamaz, sorumlu işi yapamaz', async () => {
 
 test('yeni alet alınca listeye eklenir, bırakılınca atölyede görünür', async () => {
   const pense = name('Pense');
-  assert.equal((await take(ali, [{ kind: 'new_type', name: pense, size: '', category: 'El aleti' }])).error, null);
+  assert.equal((await take(ali, [{ kind: 'new_type', name: pense, size: '', category: 'Anahtar' }])).error, null);
   let [u] = await units(veli, pense);
   assert.equal(u.status, 'out');
   assert.equal(u.holder_name, 'ali');
@@ -196,7 +196,7 @@ test('yeni alet alınca listeye eklenir, bırakılınca atölyede görünür', a
 
 test('aynı aletten birden fazla: iki yeni kayıt ayrı numara alır, isim tekrarı tür yaratmaz', async () => {
   const n = name('Tornavida');
-  const item = { kind: 'new_type', name: n, category: 'El aleti' };
+  const item = { kind: 'new_type', name: n, category: 'Anahtar' };
   assert.equal((await take(ali, [item, { ...item, name: `  ${n.toUpperCase()} ` }])).error, null);
   const list = await units(ali, n);
   assert.deepEqual(list.map((u) => u.unit_no), [1, 2]);
@@ -293,13 +293,13 @@ test('fotoğrafsız veya başkasının fotoğrafıyla işlem yapılamaz', async 
 
 test('tanıma: listeyle eşleşir, kutular orana çevrilir, kişi bilgisi gönderilmez', async () => {
   const n = name('Cekic');
-  await take(ali, [{ kind: 'new_type', name: n, size: '500 g', category: 'El aleti' }]);
+  await take(ali, [{ kind: 'new_type', name: n, size: '500 g', category: 'Anahtar' }]);
   const [u] = await units(ali, n);
   const { data: types } = await ali.db.from('tool_types').select('id, name, tools(status)').order('name');
   const listed = types!.filter((t) => t.tools.some((x: any) => x.status !== 'removed'));
   const no = listed.findIndex((t) => t.id === u.type_id) + 1;
 
-  const base = { size: null, category: 'El aleti', sure: true };
+  const base = { size: null, category: 'Anahtar', sure: true };
   reply = answer([
     { ...base, name: 'çekiç', list_no: no, x1: 100, y1: 60, x2: 300, y2: 180 },
     { ...base, name: 'Keser', list_no: 99999, x1: 900, y1: 700, x2: 700, y2: -20 },
@@ -308,9 +308,9 @@ test('tanıma: listeyle eşleşir, kutular orana çevrilir, kişi bilgisi gönde
   const { data, error } = await ali.db.functions.invoke('recognize', { body });
   assert.equal(error, null);
   assert.deepEqual(data.tools, [
-    { name: n, size: '500 g', category: 'El aleti', typeId: u.type_id, sure: true,
+    { name: n, size: '500 g', category: 'Anahtar', typeId: u.type_id, sure: true,
       box: { x: 0.1, y: 0.1, width: 0.19999999999999998, height: 0.19999999999999998 } },
-    { name: 'Keser', size: null, category: 'El aleti', typeId: null, sure: true,
+    { name: 'Keser', size: null, category: 'Anahtar', typeId: null, sure: true,
       box: { x: 0.7, y: 0, width: 0.20000000000000007, height: 1 } },
   ]);
 
@@ -349,6 +349,62 @@ test('tanıma başarısız olursa anlaşılır hata döner', async () => {
   // Kenarı sınırda ama alanı büyük: API'de küçülür ve kutular kayardı.
   assert.deepEqual(await call(ali.db, { ...body, width: 2576, height: 2576 }), [400, 'photo_invalid']);
   assert.deepEqual(await call(anon()), [401, 'not_member']);
+});
+
+test('bırakma kontrolü: görünmeyen alet söylenir, yine de bırakılırsa geçmişe yazılır', async () => {
+  const [pense, takim, yok] = [name('Pense b'), name('Lokma takımı b'), name('Tornavida b')];
+  await take(ali, [pense, takim, yok].map((n) => ({ kind: 'new_type', name: n, category: 'Anahtar' })));
+  const loan = async (n: string) => (await units(ali, n))[0].loan_id as string;
+  const ids = await Promise.all([pense, takim, yok].map(loan));
+  const body = { base64: JPEG.toString('base64'), width: 1000, height: 600, loanIds: ids };
+  const failure = async (who: SupabaseClient, b: object) => {
+    const { error } = await who.functions.invoke('check-return', { body: b });
+    return [error.context.status, (await error.context.json()).error];
+  };
+
+  // Liste ada göre sıralı gider: 1 Lokma takımı, 2 Pense, 3 Tornavida. Cevapsız kalan "emin değil" olur.
+  reply = answer([
+    { no: 1, seen: 'yes', missing: '10 mm lokma' },
+    { no: 3, seen: 'no', missing: 'uydurma' },
+  ]);
+  const { data, error } = await ali.db.functions.invoke('check-return', { body });
+  assert.equal(error, null);
+  assert.deepEqual(data.tools, [
+    { loan_id: ids[1], seen: 'yes', missing: '10 mm lokma' },
+    { loan_id: ids[0], seen: 'unsure', missing: null },
+    { loan_id: ids[2], seen: 'no', missing: null },
+  ]);
+  const images = lastRequest.messages[0].content.filter((c: any) => c.type === 'image');
+  assert.equal(images.length, 2, 'alış ve bırakma fotoğrafı birlikte gider');
+  for (const secret of [ali.id, ali.email, '"ali"', ...ids]) {
+    assert.ok(!JSON.stringify(lastRequest).includes(secret), secret);
+  }
+
+  // Kontrol tek başına hiçbir şeyi düşürmez.
+  assert.equal((await units(ali, yok))[0].status, 'out');
+
+  assert.deepEqual(await failure(veli.db, body), [409, 'loan_gone']);
+  assert.deepEqual(await failure(ali.db, { ...body, loanIds: [] }), [400, 'items_invalid']);
+  assert.deepEqual(await failure(ali.db, { ...body, loanIds: ['x'] }), [400, 'items_invalid']);
+  assert.deepEqual(await failure(anon(), body), [401, 'not_member']);
+  assert.equal((await boss.db.functions.invoke('check-return', { body })).error, null);
+
+  const back = (loans: string[], check: string | null) => photo(ali).then((p) =>
+    ali.db.rpc('return_tools', { p_loan_ids: loans, p_photo_path: p, p_check_id: check }));
+  assert.equal((await back(ids, data.checkId)).error, null);
+  const note = async (n: string) => {
+    const { data: rows } = await ali.db.from('tool_events').select('note')
+      .eq('tool_id', (await units(ali, n))[0].tool_id).eq('kind', 'returned');
+    return rows!.map((r) => r.note);
+  };
+  assert.deepEqual(await note(yok), ['Bırakma fotoğrafında görünmüyordu']);
+  assert.deepEqual(await note(takim), ['Fotoğrafta eksik görünen: 10 mm lokma']);
+  assert.deepEqual(await note(pense), [null]);
+
+  // Eski sürüm uygulama iki parametreyle çağırır.
+  await take(ali, [{ kind: 'existing', type_id: (await units(ali, yok))[0].type_id }]);
+  assert.equal((await ali.db.rpc('return_tools',
+    { p_loan_ids: [await loan(yok)], p_photo_path: await photo(ali) })).error, null);
 });
 
 test('şifreyi yalnızca sorumlu sıfırlar; kapatılan hesap hiçbir şey göremez', async () => {

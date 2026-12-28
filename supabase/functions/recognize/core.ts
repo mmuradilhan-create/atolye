@@ -1,24 +1,10 @@
-// Fotoğraftaki aletleri tanıyan çekirdek. Ağ ve veritabanından bağımsızdır,
-// böylece tek başına denenebilir.
+// Alırken çekilen fotoğraftaki aletleri tanımak için istek ve cevabın okunması.
 import type Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-
-export const CATEGORIES = [
-  "El aleti",
-  "Elektrikli alet",
-  "Ölçüm",
-  "Kesim",
-  "Aksesuar",
-  "Güvenlik",
-  "Diğer",
-] as const;
-
-/** Modelin fotoğrafı küçültmeden okuduğu sınır. Bundan büyüğü API'de küçültülür ve kutular kayar. */
-export const MAX_EDGE = 2576;
-export const MAX_TILES = 4784;
-const TILE = 28;
-const MAX_BASE64 = 4_000_000;
+import { CATEGORIES } from "../_shared/categories.ts";
+import { parseAnswer } from "../_shared/claude.ts";
+import { imageBlock, type Photo } from "../_shared/photo.ts";
 
 export type CatalogType = {
   id: string;
@@ -26,8 +12,6 @@ export type CatalogType = {
   size: string | null;
   category: string;
 };
-
-export type Photo = { base64: string; width: number; height: number };
 
 export type Detection = {
   name: string;
@@ -73,6 +57,9 @@ adı ve kodudur ("Loctite 243").
 - Pense, kargaburun, yan keski gibi benzer aletleri çenesinden ayır: karşılıklı kesen ağız yan \
 keski, uzun ve ince tutan ağız kargaburun, geniş ve düz tutan ağız pensedir.
 - Etikette yazan kişi adını hiçbir alana yazma.
+- category: "Anahtar" her tür somun ve alyan anahtarı ile lokma ve cırcır; "Pense" kargaburun, \
+yan keski ve kerpeten dahil; "Kesim" testere, makas, maket bıçağı, eğe; motorlu veya pilli alet \
+her zaman "Elektrikli alet"; matkap ucu, bits, disk, kablo "Uç ve aksesuar".
 - size: yalnızca aletin üzerinde okunuyorsa veya kesin belliyse ("13 mm", "5 m"). Tahmin etme, \
 emin değilsen null.
 
@@ -87,20 +74,6 @@ Yer:
 - x1, y1 kutunun sol üstü; x2, y2 sağ alt köşesi. Bu fotoğrafın mutlak pikselleri, \
 başlangıç noktası sol üst köşe. Kutu aletin tamamını içersin.
 - sure: adından eminsen true. Ağzı ya da ucu net görünmüyorsa, benziyor ama emin değilsen false.`;
-
-export class BadPhoto extends Error {}
-
-export function checkPhoto(value: unknown): Photo {
-  const v = value as Partial<Photo> | null;
-  const ok = v && typeof v.base64 === "string" &&
-    Number.isInteger(v.width) && Number.isInteger(v.height) &&
-    v.width! >= 64 && v.height! >= 64 && v.width! <= MAX_EDGE && v.height! <= MAX_EDGE &&
-    Math.ceil(v.width! / TILE) * Math.ceil(v.height! / TILE) <= MAX_TILES &&
-    v.base64.length > 100 && v.base64.length <= MAX_BASE64 &&
-    v.base64.startsWith("/9j/"); // JPEG imzası
-  if (!ok) throw new BadPhoto("photo_invalid");
-  return { base64: v.base64!, width: v.width!, height: v.height! };
-}
 
 export function buildRequest(
   model: string,
@@ -117,11 +90,7 @@ export function buildRequest(
     messages: [{
       role: "user",
       content: [
-        // Fotoğraf Files API'ye yüklenmez, yalnızca bu istekle gider: orada dosya kalmaz.
-        {
-          type: "image",
-          source: { type: "base64", media_type: "image/jpeg", data: photo.base64 },
-        },
+        imageBlock(photo.base64),
         {
           type: "text",
           text: `<kayitli_liste>\n${list}\n</kayitli_liste>\n\n` +
@@ -133,28 +102,14 @@ export function buildRequest(
   };
 }
 
-export class NoAnswer extends Error {}
-
 /** Cevabı doğrular ve kutuları 0-1 oranına çevirir. */
 export function readAnswer(
   message: Pick<Anthropic.Message, "stop_reason" | "content">,
   photo: Photo,
   catalog: CatalogType[],
 ): Detection[] {
-  if (message.stop_reason !== "end_turn") throw new NoAnswer(`stop:${message.stop_reason}`);
-  const text = message.content.filter((b) => b.type === "text").at(-1);
-  if (!text) throw new NoAnswer("empty");
-  let json: unknown;
-  try {
-    json = JSON.parse(text.text);
-  } catch {
-    throw new NoAnswer("bad_json");
-  }
-  const parsed = Output.safeParse(json);
-  if (!parsed.success) throw new NoAnswer("bad_shape");
-
   const clamp = (n: number, max: number) => Math.min(Math.max(n, 0), max) / max;
-  return parsed.data.tools.flatMap((t) => {
+  return parseAnswer(message, Output).tools.flatMap((t) => {
     const left = clamp(Math.min(t.x1, t.x2), photo.width);
     const right = clamp(Math.max(t.x1, t.x2), photo.width);
     const top = clamp(Math.min(t.y1, t.y2), photo.height);

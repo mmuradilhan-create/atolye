@@ -4,9 +4,9 @@ import { sameChoice, type Option, type PlannedItem } from '@/lib/plan';
 import { fullName, matchType, searchTypes } from '@/lib/tools';
 import type { ToolType } from '@/lib/types';
 import { useDraft } from '@/state/draft';
-import { color, radius, space } from '@/theme';
+import { color, space } from '@/theme';
 import { ToolPhoto } from './tool-photo';
-import { Button, Card, Choice, Field, Icon, T } from './ui';
+import { Button, Card, Chip, Choice, Field, Icon, T } from './ui';
 
 /** Fotoğraftan kesilen tek alet: adı, kaydı ve gerekirse sorusu. */
 export function DraftCard({ planned, types, editing, onEdit }: {
@@ -64,10 +64,8 @@ export function DraftCard({ planned, types, editing, onEdit }: {
               <T v="small" tint={color.quiet}>Listeden seç</T>
               <View style={styles.chips}>
                 {suggestions.map((t) => (
-                  <Pressable key={t.typeId} accessibilityRole="button" style={styles.chip}
-                    onPress={() => { rename(t.name, t.size); onEdit(false); }}>
-                    <T v="small">{fullName(t)}</T>
-                  </Pressable>
+                  <Chip key={t.typeId} label={fullName(t)}
+                    onPress={() => { rename(t.name, t.size); onEdit(false); }} />
                 ))}
               </View>
             </View>
@@ -124,8 +122,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space.m, alignItems: 'center' },
   remove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  chip: {
-    minHeight: 40, justifyContent: 'center', paddingHorizontal: space.m, borderRadius: radius.l,
-    backgroundColor: color.greenTint,
-  },
 });

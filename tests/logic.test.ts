@@ -5,17 +5,17 @@ import { test } from 'node:test';
 import { duePresets, remaining, when } from '../src/lib/dates.ts';
 import { recognitionSize } from '../src/lib/photo-size.ts';
 import { planItems, toTakeItem, type DraftItem } from '../src/lib/plan.ts';
-import { groupTypes, matchType, searchTypes, typeKey } from '../src/lib/tools.ts';
+import { countCategories, groupTypes, matchType, searchTypes, typeKey } from '../src/lib/tools.ts';
 import type { ToolStatus, ToolUnit } from '../src/lib/types.ts';
 
 let n = 0;
 const unit = (typeId: string, status: ToolStatus, holderId: string | null = null): ToolUnit => ({
-  toolId: `t${++n}`, typeId, name: typeId, size: null, category: 'El aleti', unitNo: n, status,
+  toolId: `t${++n}`, typeId, name: typeId, size: null, category: 'Anahtar', unitNo: n, status,
   photoPath: null, loanId: holderId && `l${n}`, holderId, holderName: holderId,
   takenAt: holderId ? new Date() : null, dueAt: holderId ? new Date() : null,
 });
 const item = (typeId: string | null, change: Partial<DraftItem> = {}): DraftItem => ({
-  key: `k${++n}`, name: typeId ?? 'Yeni', size: null, category: 'El aleti', typeId, sure: true,
+  key: `k${++n}`, name: typeId ?? 'Yeni', size: null, category: 'Anahtar', typeId, sure: true,
   cropUri: null, choice: null, ...change,
 });
 const plan = (items: DraftItem[], units: ToolUnit[]) => planItems(items, groupTypes(units), 'ben');
@@ -31,6 +31,17 @@ test('ad eşleştirme büyük harf, boşluk ve Türkçe karaktere takılmaz ama 
   assert.equal(matchType('kombine anahtar', null, types), undefined);
   assert.equal(searchTypes('anahtar 13', types).length, 1);
   assert.equal(searchTypes('anahtar 14', types).length, 0);
+});
+
+test('kategori düğmeleri: çok aleti olan önce, Diğer hep sonda', () => {
+  const of = (typeId: string, category: string) => ({ ...unit(typeId, 'available'), category });
+  const types = groupTypes([
+    of('a', 'Diğer'), of('b', 'Diğer'), of('c', 'Diğer'), of('d', 'Ölçüm'),
+    of('e', 'Tornavida'), of('f', 'Tornavida'), of('f', 'Tornavida'),
+  ]);
+  assert.deepEqual(countCategories(types), [
+    { name: 'Tornavida', count: 3 }, { name: 'Ölçüm', count: 1 }, { name: 'Diğer', count: 3 },
+  ]);
 });
 
 test('atölyede olan alet kendiliğinden seçilir, fazlası sorulur', () => {
@@ -60,7 +71,7 @@ test('zaten kullanıcıda olan alet için sessizce ikinci kayıt açılmaz', () 
 test('listede olmayan alet yeni tür olur; adı boşsa devam edilemez', () => {
   const [ok, empty] = plan([item(null, { size: ' ' }), item(null, { name: ' ' })], []);
   assert.deepEqual(toTakeItem(ok, 'x.jpg'), {
-    kind: 'new_type', name: 'Yeni', size: null, category: 'El aleti', photoPath: 'x.jpg',
+    kind: 'new_type', name: 'Yeni', size: null, category: 'Anahtar', photoPath: 'x.jpg',
   });
   assert.equal(empty.selected, null);
   assert.throws(() => toTakeItem(empty, null));

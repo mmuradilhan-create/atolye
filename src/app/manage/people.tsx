@@ -11,8 +11,13 @@ import { color, space } from '@/theme';
 
 const share = (i: Pick<Invite, 'email' | 'code'>) =>
   Share.share({
-    message: `Atölye uygulamasına davetlisin.\nE-posta: ${i.email}\nDavet kodu: ${i.code}\n`
-      + 'Uygulamada "Davet kodum var" seçeneğine bas.',
+    message: [
+      'Atölye uygulamasına davetlisin.',
+      backend.installUrl && `Android için indir: ${backend.installUrl}`,
+      `E-posta: ${i.email}`,
+      `Davet kodu: ${i.code}`,
+      'Uygulamayı açınca "Davet kodum var" seçeneğine bas.',
+    ].filter(Boolean).join('\n'),
   }).catch(() => undefined);
 
 export default function People() {

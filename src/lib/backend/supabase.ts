@@ -4,8 +4,8 @@ import { randomUUID } from 'expo-crypto';
 import { AppState, Platform } from 'react-native';
 
 import { AppError, toAppError } from '../errors';
-import type { EventKind, Photo, Role, TakeItem, ToolEvent, ToolStatus, ToolUnit } from '../types';
-import type { Backend, Recognition, TakeInput } from './types';
+import type { Checked, EventKind, Photo, Role, TakeItem, ToolEvent, ToolStatus, ToolUnit } from '../types';
+import type { Backend, Recognition, ReturnCheck, TakeInput } from './types';
 
 const BUCKET = 'photos';
 const PAGE = 1000;
@@ -59,11 +59,13 @@ async function run<T>(query: PromiseLike<{ data: T; error: unknown }>): Promise<
 
 export class SupabaseBackend implements Backend {
   readonly demo = false;
+  readonly installUrl: string;
   private readonly db: SupabaseClient;
   private readonly urls = new Map<string, { url: Promise<string>; until: number }>();
   private queue: { path: string; resolve: (u: string) => void; reject: (e: unknown) => void }[] = [];
 
   constructor(url: string, key: string) {
+    this.installUrl = `${url}/functions/v1/install`;
     this.db = createClient(url, key, {
       auth: {
         storage: AsyncStorage, persistSession: true, autoRefreshToken: true,
@@ -169,6 +171,20 @@ export class SupabaseBackend implements Backend {
     });
   }
 
+  async checkReturn(photo: Photo, loanIds: string[]): Promise<ReturnCheck> {
+    type Reply = {
+      checkId: string | null;
+      tools: { loan_id: string; seen: Checked['seen']; missing: string | null }[];
+    };
+    const { checkId, tools } = await this.call<Reply>('check-return', {
+      base64: photo.base64, width: photo.width, height: photo.height, loanIds,
+    });
+    return {
+      checkId,
+      tools: tools.map((t) => ({ loanId: t.loan_id, seen: t.seen, missing: t.missing })),
+    };
+  }
+
   async uploadPhoto(photo: Photo) {
     const { data } = await this.db.auth.getSession();
     const userId = data.session?.user.id;
@@ -218,8 +234,9 @@ export class SupabaseBackend implements Backend {
       p_recognition_id: recognitionId,
     });
   }
-  giveBack(loanIds: string[], photoPath: string) {
-    return this.rpc('return_tools', { p_loan_ids: loanIds, p_photo_path: photoPath });
+  giveBack(loanIds: string[], photoPath: string, checkId: string | null) {
+    return this.rpc('return_tools',
+      { p_loan_ids: loanIds, p_photo_path: photoPath, p_check_id: checkId });
   }
   extend(loanId: string, dueAt: Date) {
     return this.rpc('extend_loan', { p_loan_id: loanId, p_due_at: dueAt.toISOString() });

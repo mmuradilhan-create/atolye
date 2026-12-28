@@ -67,6 +67,13 @@ export type Detection = {
   box: Box;
 };
 
+/** Bırakma fotoğrafında tek aletin durumu. missing: takımın içinde eksik görünen parça. */
+export type Checked = {
+  loanId: string;
+  seen: 'yes' | 'no' | 'unsure';
+  missing: string | null;
+};
+
 export type TakeItem = { photoPath: string | null } & (
   | { kind: 'existing'; typeId: string }
   | { kind: 'new_unit'; typeId: string }

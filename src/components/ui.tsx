@@ -1,10 +1,10 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type { ComponentProps, ReactNode } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView,
-  StyleSheet, Text, TextInput, View, type StyleProp, type TextProps, type TextStyle,
-  type ViewStyle,
+  ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, TextInput, View,
+  type StyleProp, type TextProps, type TextStyle, type ViewStyle,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { backend } from '@/lib/backend';
@@ -38,18 +38,20 @@ export function T({ v = 'body', tint = color.ink, style, ...rest }: TextProps & 
   );
 }
 
-/** Kaydırılan sayfa; footer altta sabit durur. */
-export function Page({ children, footer, onRefresh, refreshing = false }: {
+/**
+ * Kaydırılan sayfa; footer altta sabit durur. Klavye açılınca yazılan kutu klavyenin üstüne
+ * kayar; keyboardGap, kutunun altında görünür kalacak boşluktur (öneri listesi için büyüt).
+ */
+export function Page({ children, footer, onRefresh, refreshing = false, keyboardGap = 120 }: {
   children: ReactNode; footer?: ReactNode; onRefresh?: () => void; refreshing?: boolean;
+  keyboardGap?: number;
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView
-      style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 96 : 0}
-    >
+    <View style={styles.page}>
       {backend.demo && <DemoBanner />}
-      <ScrollView
+      <KeyboardAwareScrollView
+        style={{ flex: 1 }} bottomOffset={keyboardGap}
         contentContainerStyle={[styles.content, !footer && { paddingBottom: insets.bottom + space.xl }]}
         keyboardShouldPersistTaps="handled"
         refreshControl={onRefresh
@@ -57,13 +59,13 @@ export function Page({ children, footer, onRefresh, refreshing = false }: {
           : undefined}
       >
         {children}
-      </ScrollView>
+      </KeyboardAwareScrollView>
       {footer && (
         <View style={[styles.footer, { paddingBottom: insets.bottom + space.m }]}>
           <View style={styles.footerInner}>{footer}</View>
         </View>
       )}
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -122,6 +124,19 @@ export function Field({ label, hint, ...input }: ComponentProps<typeof TextInput
       />
       {hint && <T v="small" tint={color.quiet}>{hint}</T>}
     </View>
+  );
+}
+
+/** Yan yana duran küçük seçim düğmesi. */
+export function Chip({ label, selected = false, onPress }: {
+  label: string; selected?: boolean; onPress: () => void;
+}) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }}
+      onPress={onPress} hitSlop={4}
+      style={({ pressed }) => [styles.chip, selected && styles.chipOn, pressed && { opacity: 0.8 }]}>
+      <T v="small" tint={selected ? color.onGreen : color.ink}>{label}</T>
+    </Pressable>
   );
 }
 
@@ -219,6 +234,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 54, padding: space.m,
     borderRadius: radius.s, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface,
   },
+  chip: {
+    minHeight: 40, justifyContent: 'center', paddingHorizontal: space.m, borderRadius: radius.l,
+    borderWidth: 1, borderColor: color.line, backgroundColor: color.surface,
+  },
+  chipOn: { borderColor: color.green, backgroundColor: color.green },
   choiceOn: { borderColor: color.green, backgroundColor: color.greenTint },
   notice: { flexDirection: 'row', gap: space.s, padding: space.m, borderRadius: radius.s },
   empty: { alignItems: 'center', justifyContent: 'center', gap: space.s, padding: space.xxl },

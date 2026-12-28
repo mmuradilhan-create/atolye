@@ -1,11 +1,11 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ToolPhoto } from '@/components/tool-photo';
-import { Empty, Field, Icon, Loading, Notice, Page, T } from '@/components/ui';
+import { Chip, Empty, Field, Icon, Loading, Notice, Page, T } from '@/components/ui';
 import { remaining } from '@/lib/dates';
-import { fullName, isLoaned, searchTypes } from '@/lib/tools';
+import { countCategories, fullName, isLoaned, searchTypes } from '@/lib/tools';
 import type { ToolType, ToolUnit } from '@/lib/types';
 import { useTools } from '@/state/tools';
 import { color, radius, shadow, space } from '@/theme';
@@ -15,7 +15,12 @@ export default function Tools() {
   const [query, setQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  const found = searchTypes(query, types);
+  const [category, setCategory] = useState<string | null>(null);
+  const matches = searchTypes(query, types);
+  const categories = countCategories(matches);
+  // Aranan alet seçili kategoride yoksa sonuç boş görünmesin, hepsi gösterilsin.
+  const active = categories.some((c) => c.name === category) ? category : null;
+  const found = active ? matches.filter((t) => t.category === active) : matches;
 
   return (
     <Page refreshing={refreshing} onRefresh={async () => {
@@ -26,6 +31,16 @@ export default function Tools() {
       {types.length > 0 && (
         <Field label="Alet ara" placeholder="Pense, 13 mm, elektrikli…" value={query}
           onChangeText={setQuery} autoCorrect={false} clearButtonMode="while-editing" />
+      )}
+      {countCategories(types).length > 1 && categories.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+          style={styles.categories} contentContainerStyle={styles.categoryRow}>
+          <Chip label="Hepsi" selected={!active} onPress={() => setCategory(null)} />
+          {categories.map((c) => (
+            <Chip key={c.name} label={`${c.name} ${c.count}`} selected={active === c.name}
+              onPress={() => setCategory(c.name)} />
+          ))}
+        </ScrollView>
       )}
       {error && <Notice tone="error" text={error} action="Tekrar dene" onAction={refresh} />}
       {loading ? <Loading /> : types.length === 0 && !error ? (
@@ -89,6 +104,9 @@ function unitStatus(u: ToolUnit): { text: string; tint: string } {
 }
 
 const styles = StyleSheet.create({
+  // Düğmeler sayfa kenarına kadar kaysın.
+  categories: { marginHorizontal: -space.l, flexGrow: 0 },
+  categoryRow: { gap: space.s, paddingHorizontal: space.l },
   card: { backgroundColor: color.surface, borderRadius: radius.m, ...shadow },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.m },
   unit: {

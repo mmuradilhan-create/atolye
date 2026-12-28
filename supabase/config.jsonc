@@ -460,6 +460,8 @@
   // Supabase anahtarları ağ geçidindeki eski doğrulamayla çalışmıyor.
   "functions": {
     "recognize": { "verify_jwt": false, "import_map": "./functions/deno.json" },
+    "check-return": { "verify_jwt": false, "import_map": "./functions/deno.json" },
+    "install": { "verify_jwt": false, "import_map": "./functions/deno.json" },
     "reset-password": { "verify_jwt": false, "import_map": "./functions/deno.json" }
   },
 

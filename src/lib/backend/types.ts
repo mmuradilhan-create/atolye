@@ -1,8 +1,10 @@
 import type {
-  Detection, Invite, Photo, Profile, Role, TakeItem, ToolEvent, ToolUnit,
+  Checked, Detection, Invite, Photo, Profile, Role, TakeItem, ToolEvent, ToolUnit,
 } from '../types';
 
 export type Recognition = { recognitionId: string | null; tools: Detection[] };
+
+export type ReturnCheck = { checkId: string | null; tools: Checked[] };
 
 export type TakeInput = {
   photoPath: string;
@@ -15,6 +17,8 @@ export type TakeInput = {
 export interface Backend {
   /** true: sunucu yok, veriler geçici ve örnek. */
   readonly demo: boolean;
+  /** Her zaman son Android sürümünü indiren adres. */
+  readonly installUrl: string | null;
 
   onSession(listener: (userId: string | null) => void): () => void;
   signIn(email: string, password: string): Promise<void>;
@@ -27,11 +31,13 @@ export interface Backend {
   events(toolId: string): Promise<ToolEvent[]>;
 
   recognize(photo: Photo): Promise<Recognition>;
+  /** Bırakma fotoğrafında hangi aletler görünüyor? Kaydı değiştirmez. */
+  checkReturn(photo: Photo, loanIds: string[]): Promise<ReturnCheck>;
   uploadPhoto(photo: Photo): Promise<string>;
   photoUrl(path: string): Promise<string>;
 
   take(input: TakeInput): Promise<void>;
-  giveBack(loanIds: string[], photoPath: string): Promise<void>;
+  giveBack(loanIds: string[], photoPath: string, checkId: string | null): Promise<void>;
   extend(loanId: string, dueAt: Date): Promise<void>;
   report(toolId: string, status: 'lost' | 'broken', note: string): Promise<void>;
 

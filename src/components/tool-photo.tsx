@@ -7,8 +7,9 @@ import { color, radius } from '@/theme';
 import { Icon, type IconName } from './ui';
 
 const ICONS: Record<string, IconName> = {
-  'El aleti': 'wrench', 'Elektrikli alet': 'power-plug', Ölçüm: 'ruler', Kesim: 'saw-blade',
-  Güvenlik: 'hard-hat', Aksesuar: 'cable-data',
+  Tornavida: 'screwdriver', Anahtar: 'wrench', Pense: 'pliers', 'Çekiç ve keski': 'hammer',
+  Kesim: 'saw-blade', Ölçüm: 'ruler', 'Elektrikli alet': 'power-plug',
+  'Uç ve aksesuar': 'screw-lag', 'Yapıştırıcı ve sprey': 'spray', Güvenlik: 'hard-hat',
 };
 
 /** Depodaki fotoğraf (path) veya telefondaki dosya (uri); yoksa kategori simgesi. */
