@@ -35,6 +35,8 @@ export default function Manager() {
     ...units.filter((u) => u.status === 'lost'), ...units.filter((u) => u.status === 'broken'),
   ];
 
+  const unseen = units.filter((u) => u.unseen);
+
   const nameOf = (u: ToolUnit) => {
     const many = types.some((t) => t.typeId === u.typeId && t.units.length > 1);
     return many ? `${fullName(u)}, numara ${u.unitNo}` : fullName(u);
@@ -67,6 +69,18 @@ export default function Manager() {
         )}
         {units.length > 0 && <Status units={units} out={out} />}
 
+        {unseen.length > 0 && (
+          <>
+            <T v="heading" style={styles.heading}>Fotoğrafta görülmedi</T>
+            <Card style={styles.list}>
+              {unseen.map((u, i) => (
+                <ToolRow key={u.toolId} tool={u} title={nameOf(u)} line={i > 0} tint={color.amber}
+                  bold detail={unseenDetail(u)} onPress={() => open(u)} />
+              ))}
+            </Card>
+          </>
+        )}
+
         {out.length > 0 && <T v="heading" style={styles.heading}>Kimde ne var</T>}
         {byPerson(out).map((list) => (
           <Person key={list[0].holderId} list={list} nameOf={nameOf} />
@@ -89,15 +103,25 @@ export default function Manager() {
   );
 }
 
+/** Takımın eksik parçası da yazar; hiç görünmeyeni başlık zaten söylüyor. */
+function unseenDetail({ unseen }: ToolUnit): string {
+  if (!unseen) return '';
+  const who = `${unseen.by} bıraktı, ${when(unseen.at)}`;
+  return unseen.note.startsWith('Takımda') ? `${unseen.note}\n${who}` : who;
+}
+
 /** Bütün aletlerin durumu: tek cümle, altında payları gösteren çubuk ve sayılar. */
 function Status({ units, out }: { units: ToolUnit[]; out: LoanedUnit[] }) {
   const late = out.filter(isLate).length;
   const lost = units.filter((u) => u.status === 'lost').length;
   const broken = units.filter((u) => u.status === 'broken').length;
+  const unseen = units.filter((u) => u.unseen).length;
   // Bölünmez boşluk: "1 alet kayıp" satır sonunda ikiye ayrılmasın.
-  const bad = [[late, 'gecikti'], [lost, 'kayıp'], [broken, 'bozuk']]
+  const bad = [
+    [late, 'gecikti'], [lost, 'kayıp'], [broken, 'bozuk'], [unseen, 'fotoğrafta görülmedi'],
+  ]
     .filter(([count]) => count).map(([count, state]) => `${count}\u00a0alet\u00a0${state}`);
-  const tint = late || lost ? color.red : broken ? color.amber : color.green;
+  const tint = late || lost ? color.red : broken || unseen ? color.amber : color.green;
   const parts = [
     { count: units.length - out.length - lost - broken, label: 'atölyede', fill: color.green },
     { count: out.length - late, label: 'dışarıda', fill: color.yellow },

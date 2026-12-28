@@ -38,7 +38,9 @@ const STATUS: Record<Exclude<ToolStatus, 'out'>, { text: string; icon: IconName;
 const RECENT = 8;
 const PHOTO = 108;
 
-const sentence = (e: ToolEvent) => `${e.actorName} ${EVENT[e.kind].verb}`;
+/** checked: sorumlu, bırakma fotoğrafında görünmeyen aletin yerinde olduğunu söylemiş. */
+const sentence = (e: ToolEvent, checked: boolean) =>
+  `${e.actorName} ${checked ? 'yerinde gördü' : EVENT[e.kind].verb}`;
 const isTaking = (e: ToolEvent) => e.kind === 'taken' || e.kind === 'transferred';
 
 /** Olaydan hemen önce alet başka birinin üstündeyse o kişi (sorumlu onun yerine işlem yapmış). */
@@ -63,7 +65,8 @@ export default function Tool() {
   const [busy, setBusy] = useState(false);
 
   // Aletin durumu değiştiyse geçmişine satır eklenmiştir; başkası değiştirse de yeniden okunur.
-  const version = `${unit?.status} ${unit?.loanId} ${unit?.dueAt?.getTime()}`;
+  const version =
+    `${unit?.status} ${unit?.loanId} ${unit?.dueAt?.getTime()} ${unit?.unseen?.at.getTime()}`;
   useEffect(() => {
     let live = true;
     backend.events(id).then((list) => {
@@ -152,6 +155,13 @@ export default function Tool() {
         </T>
       )}
 
+      {unit.unseen && manager && (
+        <Card style={{ gap: space.m }}>
+          <Warning text={unit.unseen.note} />
+          <T>{`${unit.unseen.by} bıraktı, ${when(unit.unseen.at)}. Yerine bak, yoksa kayıp bildir.`}</T>
+          <Button label="Yerinde, gördüm" icon="check" busy={busy} onPress={restore} />
+        </Card>
+      )}
       {canAct && (
         <View style={styles.pair}>
           <Button kind="primary" style={{ flex: 1 }} label={mine ? 'Bırak' : 'Geri alındı'}
@@ -188,7 +198,8 @@ export default function Tool() {
       )}
       {!events && !historyError && <Loading />}
       {events?.slice(0, showAll ? undefined : RECENT).map((e, i) => (
-        <EventRow key={e.id} event={e} takenBy={takenBy(events, i)} onPhoto={enlarge} />
+        <EventRow key={e.id} event={e} takenBy={takenBy(events, i)} onPhoto={enlarge}
+          checked={e.kind === 'restored' && events[i + 1]?.kind === 'returned'} />
       ))}
       {events && events.length > RECENT && !showAll && (
         <Button kind="plain" label="Daha eskileri göster" onPress={() => setShowAll(true)} />
@@ -200,10 +211,11 @@ export default function Tool() {
 
 type OnPhoto = (path: string, caption: string) => void;
 
-function EventRow({ event: e, takenBy: holder, onPhoto }: {
-  event: ToolEvent; takenBy: string | null; onPhoto: OnPhoto;
+function EventRow({ event: e, takenBy: holder, checked, onPhoto }: {
+  event: ToolEvent; takenBy: string | null; checked: boolean; onPhoto: OnPhoto;
 }) {
   const { icon, tint } = EVENT[e.kind];
+  const text = sentence(e, checked);
   const minor = e.kind === 'added' || e.kind === 'extended';
   const due = e.dueAt && `${e.kind === 'extended' ? 'Yeni dönüş' : 'Dönüş'}: ${when(e.dueAt)}`;
   // İlk alışla aynı fotoğraf; hemen üstündeki satırda zaten duruyor.
@@ -212,7 +224,7 @@ function EventRow({ event: e, takenBy: holder, onPhoto }: {
     <View style={styles.event}>
       <Icon name={icon} tint={tint} />
       <View style={{ flex: 1 }}>
-        <T v={minor ? 'body' : 'strong'} tint={tint === color.green ? color.ink : tint}>{sentence(e)}</T>
+        <T v={minor ? 'body' : 'strong'} tint={tint === color.green ? color.ink : tint}>{text}</T>
         <T v="small" tint={color.quiet}>{when(e.createdAt)}</T>
         {due && <T v="small" tint={color.quiet}>{due}</T>}
         {!isTaking(e) && holder && <T v="small">{`Aleti alan: ${holder}`}</T>}
@@ -220,8 +232,7 @@ function EventRow({ event: e, takenBy: holder, onPhoto }: {
           : <T v="small">{`${e.kind === 'transferred' ? 'Önceki kişi' : 'Not'}: ${e.note}`}</T>)}
       </View>
       {photo && (
-        <PhotoButton label={sentence(e)} small
-          onPress={() => onPhoto(photo, `${sentence(e)}, ${when(e.createdAt)}`)}>
+        <PhotoButton label={text} small onPress={() => onPhoto(photo, `${text}, ${when(e.createdAt)}`)}>
           <ToolPhoto path={photo} size={64} />
         </PhotoButton>
       )}

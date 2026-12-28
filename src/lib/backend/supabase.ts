@@ -17,7 +17,8 @@ type OverviewRow = {
   tool_id: string; type_id: string; name: string; size: string | null; category: string;
   unit_no: number; status: ToolStatus; photo_path: string | null; loan_id: string | null;
   holder_id: string | null; holder_name: string | null; taken_at: string | null;
-  due_at: string | null;
+  due_at: string | null; unseen_note: string | null; unseen_by: string | null;
+  unseen_at: string | null;
 };
 
 type ProfileRow = {
@@ -37,6 +38,8 @@ function toUnit(r: OverviewRow): ToolUnit {
     unitNo: r.unit_no, status: r.status, photoPath: r.photo_path, loanId: r.loan_id,
     holderId: r.holder_id, holderName: r.holder_name,
     takenAt: date(r.taken_at), dueAt: date(r.due_at),
+    unseen: r.unseen_note && r.unseen_by && r.unseen_at
+      ? { note: r.unseen_note, by: r.unseen_by, at: new Date(r.unseen_at) } : null,
   };
 }
 

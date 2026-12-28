@@ -25,6 +25,8 @@ export class DemoBackend implements Backend {
     { id: 'demo-2', fullName: 'Zeynep Kaya', role: 'member', active: true, isAdmin: false },
   ];
   private pending: Invite[] = [];
+  /** Son bırakma kontrolünde fotoğrafta yokmuş gibi davranılan alet. */
+  private missed: string | null | undefined = null;
   private workshop = 'Deneme Atölyesi';
 
   constructor() {
@@ -53,6 +55,7 @@ export class DemoBackend implements Backend {
     const unit: ToolUnit = {
       ...type, toolId: id('tool'), unitNo: unitNo ?? same.length + 1, status: 'available',
       photoPath, loanId: null, holderId: null, holderName: null, takenAt: null, dueAt: null,
+      unseen: null,
     };
     this.data.push(unit);
     this.note(unit.toolId, 'added', ME, { photoPath });
@@ -79,7 +82,7 @@ export class DemoBackend implements Backend {
     const from = u.holderName;
     Object.assign(u, {
       status: 'out', loanId: id('loan'), holderId: userId, holderName: this.nameOf(userId),
-      takenAt: new Date(), dueAt, photoPath: crop ?? u.photoPath,
+      takenAt: new Date(), dueAt, photoPath: crop ?? u.photoPath, unseen: null,
     });
     this.note(u.toolId, from ? 'transferred' : 'taken', userId, { dueAt, note: from, photoPath });
   }
@@ -87,6 +90,7 @@ export class DemoBackend implements Backend {
   private close(u: ToolUnit, status: ToolUnit['status']) {
     Object.assign(u, {
       status, loanId: null, holderId: null, holderName: null, takenAt: null, dueAt: null,
+      unseen: null,
     });
   }
 
@@ -137,6 +141,7 @@ export class DemoBackend implements Backend {
     await wait(900);
     // Birden çok alet bırakılırken sonuncusu fotoğrafta yokmuş gibi davranır.
     const last = loanIds.length > 1 ? loanIds.at(-1) : null;
+    this.missed = last;
     return {
       checkId: null,
       tools: loanIds.map((loanId) =>
@@ -173,8 +178,10 @@ export class DemoBackend implements Backend {
   }
   async giveBack({ loanIds, photoPath }: ReturnInput) {
     for (const u of this.data.filter((x) => x.loanId && loanIds.includes(x.loanId))) {
+      const note = u.loanId === this.missed ? 'Fotoğrafta yok' : null;
       this.close(u, 'available');
-      this.note(u.toolId, 'returned', ME, { photoPath });
+      if (note) u.unseen = { note, by: this.nameOf(ME), at: new Date() };
+      this.note(u.toolId, 'returned', ME, { photoPath, note });
     }
   }
   async extend(loanId: string, dueAt: Date) {

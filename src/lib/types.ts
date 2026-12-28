@@ -25,6 +25,8 @@ export type ToolUnit = {
   holderName: string | null;
   takenAt: Date | null;
   dueAt: Date | null;
+  /** Atölyede sayılıyor ama son bırakma fotoğrafında yoktu veya takımı eksikti; yerine bakılmadı. */
+  unseen: { note: string; by: string; at: Date } | null;
 };
 
 /** Ödünçteki alet: ödünç alanları kesin dolu. */

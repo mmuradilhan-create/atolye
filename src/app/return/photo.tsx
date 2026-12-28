@@ -267,7 +267,7 @@ function Question({ unit, found, own, stays, onAnswer }: {
       <Choice
         label={unsure ? `Yerinde, ${back}` : found.missing ? `Böyle ${back}`
           : own ? 'Bıraktım, fotoğrafta çıkmadı' : 'Geri geldi, fotoğrafta çıkmadı'}
-        detail={unsure ? undefined : 'Aletin geçmişine yazılır'}
+        detail={unsure ? undefined : 'Geçmişine yazılır, sorumlu yerine bakar'}
         selected={stays === false} onPress={() => onAnswer(false)} />
     </Card>
   );

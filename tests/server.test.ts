@@ -480,8 +480,27 @@ test('bırakma kontrolü: görünmeyen alet söylenir, yine de bırakılırsa ge
   assert.deepEqual(await note(takim), ['Takımda eksik: 10 mm lokma']);
   assert.deepEqual(await note(pense), ['Fotoğrafta net değil']);
 
+  // Yönetim ekranı yalnızca görülmeyeni ve eksik takımı sorar; cevabı sorumlu verir.
+  const unseen = async (n: string) => {
+    const u = (await units(boss, n))[0];
+    return [u.unseen_note, u.unseen_by, u.unseen_at !== null];
+  };
+  const none = [null, null, false];
+  assert.deepEqual(await unseen(yok), ['Fotoğrafta yok', 'ali', true]);
+  assert.deepEqual(await unseen(takim), ['Takımda eksik: 10 mm lokma', 'ali', true]);
+  assert.deepEqual(await unseen(pense), none);
+  const here = async (who: User, n: string) =>
+    (await who.db.rpc('restore_tool', { p_tool_id: (await units(boss, n))[0].tool_id })).error?.message;
+  assert.equal(await here(ali, takim), 'not_manager');
+  assert.equal(await here(boss, takim), undefined);
+  assert.deepEqual(await unseen(takim), none);
+  assert.equal((await units(boss, takim))[0].status, 'available');
+  assert.equal(await here(boss, takim), 'type_gone', 'ikinci kez sorulmaz');
+  assert.equal(await here(boss, pense), 'type_gone', 'sorulmayan alete cevap yok');
+
   // Eski sürüm uygulama iki parametreyle çağırır.
   await take(ali, [{ kind: 'existing', type_id: (await units(ali, yok))[0].type_id }]);
+  assert.deepEqual(await unseen(yok), none, 'yeniden alınan alet zaten bulunmuştur');
   assert.equal((await ali.db.rpc('return_tools',
     { p_loan_ids: [await loan(yok)], p_photo_path: await photo(ali) })).error, null);
   assert.equal((await note(yok)).at(-1), 'Fotoğraf kontrol edilmedi');
@@ -497,6 +516,10 @@ test('bırakma kontrolü: görünmeyen alet söylenir, yine de bırakılırsa ge
   await seen('no');
   assert.equal((await back([son], iyi)).error, null);
   assert.equal((await note(yok)).at(-1), 'Fotoğrafta yok');
+  assert.equal((await unseen(yok))[0], 'Fotoğrafta yok');
+  assert.equal((await ali.db.rpc('report_tool', { p_tool_id: (await units(ali, yok))[0].tool_id,
+    p_status: 'lost', p_note: null })).error, null);
+  assert.deepEqual(await unseen(yok), none);
 });
 
 test('tanıma sınırı aynı anda gelen isteklerle aşılamaz', async () => {

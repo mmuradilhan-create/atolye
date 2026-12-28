@@ -114,7 +114,7 @@ export const HELP: HelpGroup[] = [
         points: [
           { title: 'Yerine koymayı unuttuysan', text: 'Şimdi koy ve *Yeniden çek* düğmesine bas.' },
           { title: 'Alet sendeyse', text: '*Bende kalsın* seçili dursun. Yalnızca ötekiler bırakılır.' },
-          { title: 'Yerinde ama çıkmadıysa', text: '*Bıraktım, fotoğrafta çıkmadı* seçeneğine bas. Bu, aletin geçmişine yazılır.' },
+          { title: 'Yerinde ama çıkmadıysa', text: '*Bıraktım, fotoğrafta çıkmadı* seçeneğine bas. Bu, aletin geçmişine yazılır ve sorumlu yerine bakar.' },
           { title: 'Takımın bir parçası eksikse', text: 'Parçayı yerine koyup yeniden çek. Eksik bırakıyorsan *Böyle bıraktım* seçeneğine bas.' },
         ],
       },
@@ -225,6 +225,14 @@ export const HELP: HelpGroup[] = [
           { title: 'Adı yanlışsa', text: 'Düzelt ve *Değişiklikleri kaydet* düğmesine bas.' },
           { title: 'Aynı alet iki adla kayıtlıysa', text: '*Başka kayıtla birleştir* bölümünde öteki kaydı ve kalacak adı seç, *Birleştir* düğmesine bas. Fotoğraflar ve geçmiş silinmez. Fazla görünen tane varsa kaldır.' },
           { title: 'Kayıt fazlaysa', text: '*Kaldır* düğmesine bas. Alet dışarıdaysa önce geri alınmalı.' },
+        ],
+      },
+      {
+        title: 'Yönetim’de “Fotoğrafta görülmedi” yazıyor',
+        lead: 'Biri aleti bıraktığını söyledi ama bırakma fotoğrafında alet yoktu ya da takımı eksikti. Alete dokun ve yerine bak.',
+        points: [
+          { title: 'Yerindeyse', text: '*Yerinde, gördüm* düğmesine bas, listeden çıkar.' },
+          { title: 'Yerinde değilse', text: 'Bırakana sor. Bulunmazsa *Kayıp bildir* düğmesine bas.' },
         ],
       },
       {
