@@ -1,11 +1,15 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Platform, View } from 'react-native';
 
-import { clock, when } from '@/lib/dates';
+import { clock } from '@/lib/dates';
 import { color, space } from '@/theme';
 import { Button } from './ui';
 
 type Props = { value: Date; onChange: (date: Date) => void };
+
+const DAY = 24 * 3_600_000;
+/** Sunucu en fazla 1 yıl sonrasını kabul eder. */
+const limits = () => ({ minimumDate: new Date(), maximumDate: new Date(Date.now() + 364 * DAY) });
 
 /** Telefonun kendi tarih ve saat seçicisi. Tarayıcı karşılığı date-time.web.tsx. */
 export function DateTime({ value, onChange }: Props) {
@@ -13,22 +17,29 @@ export function DateTime({ value, onChange }: Props) {
     return (
       <DateTimePicker
         value={value} mode="datetime" display="inline" locale="tr-TR" minuteInterval={5}
-        minimumDate={new Date()} accentColor={color.green} themeVariant="light"
-        onChange={(_e, date) => date && onChange(date)}
+        {...limits()} accentColor={color.green} themeVariant="light"
+        onValueChange={(_e, date) => onChange(date)}
       />
     );
   }
-  const open = (mode: 'date' | 'time') =>
-    DateTimePickerAndroid.open({
-      value, mode, is24Hour: true, minimumDate: mode === 'date' ? new Date() : undefined,
-      onChange: (event, date) => { if (event.type === 'set' && date) onChange(date); },
-    });
+  const pickDate = () => DateTimePickerAndroid.open({
+    ...limits(), value, mode: 'date', onValueChange: (_e, date) => onChange(date),
+  });
+  const pickTime = () => DateTimePickerAndroid.open({
+    value, mode: 'time', is24Hour: true,
+    onValueChange: (_e, date) => {
+      // Saat seçicide alt sınır yok: bugün için geçmiş bir saat seçildiyse yarınki o saattir.
+      const next = new Date(date);
+      if (next <= new Date()) next.setDate(next.getDate() + 1);
+      onChange(next);
+    },
+  });
   return (
     <View style={{ flexDirection: 'row', gap: space.s }}>
-      <Button kind="plain" icon="calendar" label={when(value).replace(/ \d\d:\d\d$/, '')}
-        onPress={() => open('date')} style={{ flex: 1 }} />
-      <Button kind="plain" icon="clock-outline" label={clock(value)}
-        onPress={() => open('time')} style={{ flex: 1 }} />
+      <Button kind="plain" icon="calendar" label="Takvim" onPress={pickDate}
+        style={{ flex: 1 }} />
+      <Button kind="plain" icon="clock-outline" label={`Saat ${clock(value)}`}
+        onPress={pickTime} style={{ flex: 1 }} />
     </View>
   );
 }
