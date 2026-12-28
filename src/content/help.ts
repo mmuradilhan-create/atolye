@@ -216,7 +216,7 @@ export const HELP: HelpGroup[] = [
       },
       {
         title: 'Başkasının üstündeki alet geri geldi',
-        lead: '*Yönetim* sekmesinde alete dokun ve *Geri alındı* düğmesine bas. O kişide başka aletler de varsa geri gelenleri seç. Fotoğrafı çek, sonra *Geri alındı* düğmesine bas.',
+        lead: '*Yönetim* sekmesinde alete dokun ve *Geri alındı* düğmesine bas. Aletleri görünmeyen kişinin önce adına dokun. O kişide başka aletler de varsa geri gelenleri seç. Fotoğrafı çek, sonra *Geri alındı* düğmesine bas.',
       },
       {
         title: 'Alet kaydı yanlış',

@@ -13,7 +13,7 @@ import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
 import { color, space } from '@/theme';
 
-/** Bir kişinin önce bu kadar aleti görünür, gerisi istenince açılır. Gecikenler hep görünür. */
+/** Gecikeni olan kişinin önce bu kadar aleti görünür, gerisi istenince açılır. Gecikenler hep görünür. */
 const SHOWN = 2;
 
 const isLate = (u: LoanedUnit) => remaining(u.dueAt).urgency === 'late';
@@ -27,6 +27,8 @@ function byPerson(list: LoanedUnit[]): LoanedUnit[][] {
 
 const open = (u: ToolUnit) => router.navigate({ pathname: '/tool/[id]', params: { id: u.toolId } });
 
+type PersonProps = { list: LoanedUnit[]; nameOf: (u: ToolUnit) => string };
+
 export default function Manager() {
   const me = useMe();
   const { units, types, out, loading, error, refresh } = useTools();
@@ -36,6 +38,10 @@ export default function Manager() {
   ];
 
   const unseen = units.filter((u) => u.unseen);
+  // Liste dönüş zamanına göre sıralı gelir; kişinin ilk aleti gecikmediyse öbürleri de gecikmemiştir.
+  const people = byPerson(out);
+  const latePeople = people.filter(([first]) => isLate(first));
+  const others = people.filter(([first]) => !isLate(first));
 
   const nameOf = (u: ToolUnit) => {
     const many = types.some((t) => t.typeId === u.typeId && t.units.length > 1);
@@ -82,9 +88,16 @@ export default function Manager() {
         )}
 
         {out.length > 0 && <T v="heading" style={styles.heading}>Kimde ne var</T>}
-        {byPerson(out).map((list) => (
-          <Person key={list[0].holderId} list={list} nameOf={nameOf} />
+        {latePeople.map((list) => (
+          <LatePerson key={list[0].holderId} list={list} nameOf={nameOf} />
         ))}
+        {others.length > 0 && (
+          <Card style={styles.list}>
+            {others.map((list, i) => (
+              <Person key={list[0].holderId} list={list} nameOf={nameOf} line={i > 0} />
+            ))}
+          </Card>
+        )}
 
         {problems.length > 0 && (
           <>
@@ -162,15 +175,42 @@ function Status({ units, out }: { units: ToolUnit[]; out: LoanedUnit[] }) {
   );
 }
 
-/** Bir kişi ve üstündeki aletler. Gecikeni varsa hatırlatma hazır mesajla gider. */
-function Person({ list, nameOf }: { list: LoanedUnit[]; nameOf: (u: ToolUnit) => string }) {
-  const { holderId, holderName } = list[0];
+function usePersonName({ holderId, holderName }: LoanedUnit) {
   const self = useMe().id === holderId;
+  return { self, name: self ? `${holderName} (sen)` : holderName };
+}
+
+/** Adın baş harfi; gecikeni olan kişide kırmızı. */
+function Initial({ name, late = false }: { name: string; late?: boolean }) {
+  return (
+    <View style={[styles.initial, late && { backgroundColor: color.redTint }]}
+      accessible={false} importantForAccessibility="no-hide-descendants">
+      <T v="strong" tint={late ? color.red : color.green} allowFontScaling={false}>
+        {name.trim().charAt(0).toLocaleUpperCase('tr')}
+      </T>
+    </View>
+  );
+}
+
+function Loan({ unit: u, title }: { unit: LoanedUnit; title: string }) {
+  const left = remaining(u.dueAt);
+  const due = when(u.dueAt);
+  return (
+    <ToolRow tool={u} title={title} line tint={URGENCY[left.urgency]}
+      bold={left.urgency === 'late'} onPress={() => open(u)}
+      detail={left.urgency === 'late' ? `${left.text}, ${due}`
+        : `${due[0].toUpperCase()}${due.slice(1)}, ${left.text}`} />
+  );
+}
+
+/** Gecikeni olan kişi: aletleri açık durur, hatırlatma hazır mesajla gider. */
+function LatePerson({ list, nameOf }: PersonProps) {
+  const { self, name } = usePersonName(list[0]);
+  const { holderName } = list[0];
   const [expanded, setExpanded] = useState(false);
   // Ad en az bu kadar yer bulamazsa Hatırlat alt satıra iner. Yazı büyüdükçe adın yeri de büyür,
   // yoksa kelime ortadan bölünür. flexBasis yetmez: iPhone satırı bölmek yerine adı sıkıştırır.
   const nameWidth = 120 * Math.min(Math.max(useWindowDimensions().fontScale, 1), 1.8);
-  // Liste dönüş zamanına göre sıralı gelir; gecikenler baştadır.
   const late = list.filter(isLate);
   const limit = Math.max(SHOWN, late.length);
   // Tek alet kalıyorsa düğme de aynı yeri kaplar; aletin kendisi görünsün.
@@ -185,35 +225,18 @@ function Person({ list, nameOf }: { list: LoanedUnit[]; nameOf: (u: ToolUnit) =>
   }).catch(() => undefined);
   return (
     <Card style={styles.list}>
-      <View style={styles.person}>
-        <View style={[styles.initial, late.length > 0 && { backgroundColor: color.redTint }]}
-          accessible={false} importantForAccessibility="no-hide-descendants">
-          <T v="strong" tint={late.length ? color.red : color.green} allowFontScaling={false}>
-            {holderName.trim().charAt(0).toLocaleUpperCase('tr')}
-          </T>
-        </View>
+      <View style={[styles.person, { flexWrap: 'wrap' }]}>
+        <Initial name={holderName} late />
         <View style={[styles.name, { minWidth: nameWidth }]}>
-          <T v="strong">{self ? `${holderName} (sen)` : holderName}</T>
-          <T v="small" tint={late.length ? color.red : color.quiet}>
-            {late.length === 0 ? `${list.length} alet`
-              : late.length === list.length ? `${late.length} alet gecikti`
+          <T v="strong">{name}</T>
+          <T v="small" tint={color.red}>
+            {late.length === list.length ? `${late.length} alet gecikti`
               : `${list.length} alet, ${late.length} gecikti`}
           </T>
         </View>
-        {late.length > 0 && !self && (
-          <Button kind="plain" icon="share-variant" label="Hatırlat" onPress={remind} />
-        )}
+        {!self && <Button kind="plain" icon="share-variant" label="Hatırlat" onPress={remind} />}
       </View>
-      {shown.map((u) => {
-        const left = remaining(u.dueAt);
-        const due = when(u.dueAt);
-        return (
-          <ToolRow key={u.toolId} tool={u} title={nameOf(u)} line tint={URGENCY[left.urgency]}
-            bold={left.urgency === 'late'} onPress={() => open(u)}
-            detail={left.urgency === 'late' ? `${left.text}, ${due}`
-              : `${due[0].toUpperCase()}${due.slice(1)}, ${left.text}`} />
-        );
-      })}
+      {shown.map((u) => <Loan key={u.toolId} unit={u} title={nameOf(u)} />)}
       {(hidden > 0 || expanded) && (
         <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
           onPress={() => setExpanded(!expanded)}
@@ -222,6 +245,34 @@ function Person({ list, nameOf }: { list: LoanedUnit[]; nameOf: (u: ToolUnit) =>
         </Pressable>
       )}
     </Card>
+  );
+}
+
+/**
+ * Gecikeni olmayan kişi tek satırdır, dokununca aletleri açılır; kalabalık atölyede liste uzamasın.
+ */
+function Person({ list, nameOf, line }: PersonProps & { line: boolean }) {
+  const { name } = usePersonName(list[0]);
+  const [expanded, setExpanded] = useState(false);
+  const count = `${list.length} alet`;
+  const due = `${list.length > 1 ? 'En yakın dönüş' : 'Dönüş'} ${when(list[0].dueAt)}`;
+  return (
+    <View style={line && styles.line}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${count}, ${due}`}
+        accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
+        style={({ pressed }) => [styles.person, pressed && { opacity: 0.7 }]}>
+        <Initial name={list[0].holderName} />
+        <View style={{ flex: 1 }}>
+          <T v="strong">{name}</T>
+          <View style={styles.summary}>
+            <T v="small">{count}</T>
+            <T v="small" tint={URGENCY[remaining(list[0].dueAt).urgency]}>{due}</T>
+          </View>
+        </View>
+        <Icon name={expanded ? 'chevron-up' : 'chevron-down'} tint={color.quiet} />
+      </Pressable>
+      {expanded && list.map((u) => <Loan key={u.toolId} unit={u} title={nameOf(u)} />)}
+    </View>
   );
 }
 
@@ -238,9 +289,11 @@ const styles = StyleSheet.create({
   number: { fontWeight: '700' },
   list: { paddingVertical: space.xs },
   person: {
-    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.m, minHeight: 54,
-    paddingVertical: space.s,
+    flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 54, paddingVertical: space.s,
   },
+  // Sığmayan dönüş zamanı bölünmeden alt satıra iner.
+  summary: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s },
+  line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
   initial: {
     width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
     backgroundColor: color.greenTint,
