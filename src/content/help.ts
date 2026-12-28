@@ -35,7 +35,7 @@ export const HELP: HelpGroup[] = [
         photos: 'return',
         steps: [
           'Aletleri yerine koy.',
-          '*Bendekiler* ekranında *Bırak* düğmesine bas ve bıraktıklarını seç.',
+          '*Bendekiler* ekranında *Bırak* düğmesine bas. Birden fazla alet varsa bıraktıklarını seç.',
           '*Fotoğraf çek* düğmesine bas, aletleri yerindeyken çek.',
           'Uygulama aletleri fotoğrafta arar. Eksik yoksa *Bıraktım* düğmesine bas.',
         ],
@@ -100,6 +100,14 @@ export const HELP: HelpGroup[] = [
           { title: 'Alırken unuttuysan', text: 'Alet hâlâ sendeyse şimdi *Al* ile kaydet. Geri koyduysan bir şey yapman gerekmez.' },
           { title: 'Bırakırken unuttuysan', text: 'Aletin yanına dön ve şimdi *Bırak* ile fotoğrafını çek. Dönemiyorsan sorumluya söyle, senin yerine o bırakır.' },
         ],
+      },
+      {
+        title: 'Bırakırken “Emin değilim, yerinde mi?” yazıyor',
+        lead: 'Uygulama aleti seçemedi, sana soruyor. Alet yerindeyse *Yerinde, bıraktım*, değilse *Bende kalsın* seçeneğine bas.',
+      },
+      {
+        title: 'Bırakırken kontrol uzun sürüyor',
+        lead: 'Uzarsa *Beklemeden bırak* düğmesi çıkar. O zaman aletlerin yerinde olduğuna kendin bak. Kontrolsüz bıraktığın aletin geçmişine yazılır.',
       },
       {
         title: 'Bırakırken “Fotoğrafta görünmüyor” yazıyor',
@@ -170,7 +178,7 @@ export const HELP: HelpGroup[] = [
         title: 'Fotoğrafları kim görür?',
         lead: 'Yalnızca senin atölyendeki kişiler. Başka atölyeler ne kayıtlarını ne fotoğraflarını görebilir.',
         points: [
-          { text: 'Alırken ve bırakırken çekilen fotoğrafların küçültülmüş hali, aletlerin tanınması için Claude adlı yapay zekâya gönderilir. Yanında yalnızca kayıtlı alet adları gider; kişi adı, e-posta ve konum bilgisi gitmez.' },
+          { text: 'Alırken ve bırakırken çekilen fotoğrafların küçültülmüş hali, aletlerin tanınması için Claude adlı yapay zekâya gönderilir. Yanında yalnızca kayıtlı alet adları gider; hesabındaki ad, e-posta ve konum bilgisi gönderilmez.' },
           { text: 'Fotoğraf orada en fazla 30 gün geçici olarak saklanabilir. Kötüye kullanım şüphesi ve yasal zorunluluk bunun istisnasıdır.' },
         ],
         note: 'Fotoğraf çekerken kadraja insan girmemesine dikkat et.',
@@ -208,7 +216,7 @@ export const HELP: HelpGroup[] = [
       },
       {
         title: 'Başkasının üstündeki alet geri geldi',
-        lead: '*Sorumlu* sekmesinde alete dokun ve *Geri alındı* düğmesine bas. Aletin fotoğrafını çek, sonra *Bıraktım* düğmesine bas.',
+        lead: '*Sorumlu* sekmesinde alete dokun ve *Geri alındı* düğmesine bas. O kişide başka aletler de varsa geri gelenleri seç. Fotoğrafı çek, sonra *Geri alındı* düğmesine bas.',
       },
       {
         title: 'Alet kaydı yanlış',

@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { backend } from '@/lib/backend';
@@ -54,6 +55,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await clearReminders();
     await backend.signOut();
+    // Telefon başkasına geçerse atölyenin fotoğrafları içinde kalmasın.
+    void Image.clearDiskCache().catch(() => undefined);
     setMe(null);
     setError(null);
   }, []);

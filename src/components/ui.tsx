@@ -70,7 +70,7 @@ export function Page({ children, footer, onRefresh, refreshing = false, keyboard
   );
 }
 
-function DemoBanner() {
+export function DemoBanner() {
   return (
     <View style={styles.demo}>
       <T v="small" style={{ textAlign: 'center' }}>
@@ -172,7 +172,8 @@ export function Choice({ label, detail, selected, onPress, multiple = false }: {
     : (selected ? 'radiobox-marked' : 'radiobox-blank');
   return (
     <Pressable
-      accessibilityRole={multiple ? 'checkbox' : 'radio'} accessibilityLabel={label}
+      accessibilityRole={multiple ? 'checkbox' : 'radio'}
+      accessibilityLabel={detail ? `${label}, ${detail}` : label}
       accessibilityState={{ checked: selected }} onPress={onPress}
       style={({ pressed }) => [
         styles.choice, selected && styles.choiceOn, pressed && { backgroundColor: color.sunk },

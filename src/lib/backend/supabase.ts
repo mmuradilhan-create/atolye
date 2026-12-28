@@ -9,7 +9,7 @@ import type { Backend, NewWorkshop, Recognition, ReturnCheck, ReturnInput, TakeI
 
 const BUCKET = 'photos';
 const PAGE = 1000;
-const URL_SECONDS = 6 * 3600;
+const URL_SECONDS = 3600;
 
 type OverviewRow = {
   tool_id: string; type_id: string; name: string; size: string | null; category: string;

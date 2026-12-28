@@ -1,8 +1,9 @@
+import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, Field, Icon, Notice, Page, T } from '@/components/ui';
+import { Button, Field, Notice, Page, T } from '@/components/ui';
 import { backend } from '@/lib/backend';
 import { AppError, toAppError } from '@/lib/errors';
 import { color, radius, space } from '@/theme';
@@ -74,7 +75,7 @@ export default function Login() {
             width: 64, height: 64, borderRadius: radius.l, backgroundColor: color.yellow,
             alignItems: 'center', justifyContent: 'center',
           }}>
-            <Icon name="toolbox" size={36} tint={color.onYellow} />
+            <Image source={require('../../assets/images/splash-icon.png')} style={{ width: 52, height: 52 }} />
           </View>
           <T v="title">{TEXT[mode].title}</T>
           <T tint={color.quiet}>{TEXT[mode].detail}</T>

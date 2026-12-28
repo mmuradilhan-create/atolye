@@ -21,7 +21,7 @@ function byPerson(list: LoanedUnit[]): LoanedUnit[][] {
   return [...people.values()];
 }
 
-const open = (u: ToolUnit) => router.push({ pathname: '/tool/[id]', params: { id: u.toolId } });
+const open = (u: ToolUnit) => router.navigate({ pathname: '/tool/[id]', params: { id: u.toolId } });
 
 export default function Manager() {
   const { units, types, out, loading, error, refresh } = useTools();
@@ -53,7 +53,7 @@ export default function Manager() {
         </Card>
       )}
       <Button kind="plain" icon="account-group-outline" label="Kişiler ve davetler"
-        onPress={() => router.push('/manage/people')} />
+        onPress={() => router.navigate('/manage/people')} />
       {loading && <Loading />}
       {!loading && !error && units.length === 0 && (
         <Empty icon="toolbox-outline" title="Henüz alet yok"
@@ -63,14 +63,14 @@ export default function Manager() {
         <Notice tone="done" text="Geciken, kayıp veya bozuk alet yok." />
       )}
 
-      {late.length > 0 && <T v="heading" tint={color.red}>{`Geciken (${late.length})`}</T>}
+      {late.length > 0 && <T v="heading" tint={color.red} style={styles.heading}>{`Geciken (${late.length})`}</T>}
       {byPerson(late).map((list) => (
         <LatePerson key={list[0].holderId} list={list} nameOf={nameOf} />
       ))}
 
       {problems.length > 0 && (
         <>
-          <T v="heading">{`Kayıp veya bozuk (${problems.length})`}</T>
+          <T v="heading" style={styles.heading}>{`Kayıp veya bozuk (${problems.length})`}</T>
           <Card style={styles.list}>
             {problems.map((u, i) => (
               <ToolRow key={u.toolId} tool={u} title={nameOf(u)} line={i > 0} bold
@@ -81,7 +81,7 @@ export default function Manager() {
         </>
       )}
 
-      {onTime.length > 0 && <T v="heading">{`Süresi dolmayan (${onTime.length})`}</T>}
+      {onTime.length > 0 && <T v="heading" style={styles.heading}>{`Süresi dolmayan (${onTime.length})`}</T>}
       {byPerson(onTime).map((list) => (
         <Person key={list[0].holderId} list={list} nameOf={nameOf} />
       ))}
@@ -164,6 +164,7 @@ function Person({ list, nameOf }: PersonProps) {
 }
 
 const styles = StyleSheet.create({
+  heading: { marginTop: space.s },
   // Büyük yazıda sığmayan sayı alt satıra geçer.
   stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.l, rowGap: space.s },
   stat: { flexGrow: 1 },

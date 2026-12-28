@@ -30,7 +30,7 @@ export default function Review() {
 
 function Items({ photoUri }: { photoUri: string }) {
   const me = useMe();
-  const { types } = useTools();
+  const { types, loading, refresh } = useTools();
   const { status, error, items, removed, retry, skip, add, undo } = useDraft();
   const [editing, setEditing] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
@@ -45,6 +45,9 @@ function Items({ photoUri }: { photoUri: string }) {
   if (status === 'ready' && !top) bringUp(0);
   const isTop = (p: PlannedItem) => !!top?.keys.includes(p.item.key);
   const shown = [...planned.filter(isTop), ...planned.filter((p) => !isTop(p))];
+
+  // Liste hiç gelmediyse kayıtlı alet yeni sanılır.
+  useEffect(() => { if (loading) void refresh(); }, [loading, refresh]);
 
   useEffect(() => {
     if (status !== 'working') return;
@@ -66,7 +69,7 @@ function Items({ photoUri }: { photoUri: string }) {
   );
   const retake = (
     <Button kind="plain" icon="camera-retake-outline" label="Yeniden çek" style={{ flex: 1 }}
-      onPress={() => router.push('/take/camera')} />
+      onPress={() => router.navigate('/take/camera')} />
   );
 
   return (
@@ -103,7 +106,8 @@ function Items({ photoUri }: { photoUri: string }) {
               onPress={showWaiting} />
           </>
         ) : (
-          <Button label={`Devam (${items.length} alet)`} onPress={() => router.navigate('/take/due')} />
+          <Button kind="take" label={`Devam (${items.length} alet)`} disabled={loading}
+            onPress={() => router.navigate('/take/due')} />
         )}
       </>
     )}>

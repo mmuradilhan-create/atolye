@@ -6,7 +6,7 @@ import {
 import { useKeyboardState } from 'react-native-keyboard-controller';
 
 import { ToolPhoto } from '@/components/tool-photo';
-import { Button, Chip, Empty, Icon, Loading, Notice, T } from '@/components/ui';
+import { Button, Chip, DemoBanner, Empty, Icon, Loading, Notice, T } from '@/components/ui';
 import { URGENCY } from '@/components/unit-row';
 import { backend } from '@/lib/backend';
 import { remaining, when } from '@/lib/dates';
@@ -128,16 +128,6 @@ export default function Tools() {
   );
 }
 
-// Page içindekinin aynısı; Page kaydırılan sayfadır, uzun liste onun içine konamaz.
-function DemoBanner() {
-  return (
-    <View style={styles.demo}>
-      <T v="small" style={{ textAlign: 'center' }}>
-        Deneme sürümü: kayıtlar geçici, tanıma sonucu örnek
-      </T>
-    </View>
-  );
-}
 
 function SearchBox({ value, onChange }: { value: string; onChange: (text: string) => void }) {
   return (
@@ -167,7 +157,7 @@ function Chips({ children }: { children: ReactNode }) {
   );
 }
 
-const go = (u: ToolUnit) => router.push({ pathname: '/tool/[id]', params: { id: u.toolId } });
+const go = (u: ToolUnit) => router.navigate({ pathname: '/tool/[id]', params: { id: u.toolId } });
 
 const TypeCard = memo(function TypeCard({ type, open, meId, everyone, onToggle }: {
   type: ToolType; open: boolean; meId: string; everyone: boolean;
@@ -249,7 +239,6 @@ function typeStatus({ units }: ToolType, meId: string, everyone: boolean): Statu
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
-  demo: { backgroundColor: color.yellowTint, paddingVertical: 6, paddingHorizontal: space.l },
   searchArea: {
     paddingHorizontal: space.l, paddingVertical: space.s, width: '100%', maxWidth: MAX_WIDTH,
     alignSelf: 'center',

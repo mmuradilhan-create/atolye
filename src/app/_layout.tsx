@@ -48,7 +48,8 @@ function Screens() {
   const { me } = useSession();
   return (
     <Stack screenOptions={{
-      headerTintColor: color.ink, headerStyle: { backgroundColor: color.page },
+      headerTintColor: color.ink, headerTitleStyle: { fontSize: 20, fontWeight: '700' },
+      headerStyle: { backgroundColor: color.page },
       headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal',
       contentStyle: { backgroundColor: color.page },
     }}>

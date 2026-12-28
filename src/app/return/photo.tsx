@@ -39,6 +39,8 @@ export default function ReturnPhoto() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const turn = useRef(0);
+  /** Kayıt yarıda kalırsa ikinci denemede aynı fotoğraf gider; sunucu tekrarı böyle anlar. */
+  const uploaded = useRef(new Map<Photo, string>());
 
   const run = async ({ raw, sent }: Shot) => {
     const mine = ++turn.current; // Yeniden çekilirse eski fotoğrafın cevabı yok sayılır.
@@ -113,7 +115,11 @@ export default function ReturnPhoto() {
     try {
       const crops: Record<string, string> = {};
       const [photoPath] = await Promise.all([
-        shot.sent.then((p) => backend.uploadPhoto(p)),
+        shot.sent.then(async (p) => {
+          const path = uploaded.current.get(p) ?? await backend.uploadPhoto(p);
+          uploaded.current.set(p, path);
+          return path;
+        }),
         ...returning.map(async ({ loanId }) => {
           const box = found.get(loanId)?.box;
           if (!box) return;

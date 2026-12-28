@@ -126,7 +126,7 @@ function Action({ label, detail, icon, bg, fg, onPress, disabled = false }: {
     <Pressable accessibilityRole="button" accessibilityLabel={`${label}. ${detail}`}
       accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [
-        styles.action, { backgroundColor: disabled ? color.page : bg }, pressed && { opacity: 0.85 },
+        styles.action, { backgroundColor: disabled ? color.sunk : bg }, pressed && { opacity: 0.85 },
       ]}>
       <View style={styles.actionTop}>
         <Icon name={icon} size={30} tint={tint} />

@@ -37,14 +37,15 @@ Gerekenler: bir Supabase projesi ve bir Claude API anahtarı (Claude Console).
    npx supabase functions deploy --use-api
    ```
 
-4. **İlk atölye.** Supabase panelindeki SQL Editor'de kendi bilgilerinle ve kendi seçeceğin 8 haneli kodla çalıştır:
+4. **İlk atölye.** Supabase panelindeki SQL Editor'de kendi bilgilerinle çalıştır; sonuç davet kodundur:
 
    ```sql
    insert into public.invites (email, full_name, role, code, workshop_name)
-   values ('sen@ornek.com', 'Ad Soyad', 'manager', 'XXXXXXXX', 'Atölyenin adı');
+   values ('sen@ornek.com', 'Ad Soyad', 'manager', public.new_invite_code(), 'Atölyenin adı')
+   returning code;
    ```
 
-   E-posta küçük harf, kod büyük harf ve rakam olmalı. Uygulamada "Davet kodum var" ile hesabını aç.
+   E-posta küçük harf olmalı, kod 14 gün geçerlidir. Uygulamada "Davet kodum var" ile hesabını aç.
    Bu davet yeni bir atölye açar, kullanan kişi de onun admini olur: sorumlu atamak, hesap kapatmak ve geçici şifre vermek yalnızca onun yetkisidir.
    Diğer herkesi uygulamadaki Sorumlu sekmesinden davet et.
 
@@ -76,7 +77,9 @@ Anthropic'in modeller sayfasındadır. Model değiştirmek için ayarı yeniden 
 - Gönderilenler: küçültülmüş fotoğraf ve kayıtlı alet adları. Kişi adı, e-posta ve konum gönderilmez.
 - `recognitions` tablosunda önerilen ve onaylanan aletler durur; doğruluk buradan ölçülür.
 - Bırakma fotoğrafını `check-return` alış fotoğrafıyla karşılaştırır; görünmeyen alet kişinin üstünde kalır.
-- Alış ve bırakma birlikte kişi başına günde 80 istek sınırı vardır (`supabase/functions/_shared/claude.ts`).
+- Alış ve bırakma birlikte kişi başına günde 80, atölye başına 30 günde 1500 istek sınırı vardır
+  (`start_recognition`). Bir atölyenin sınırı `workshops.monthly_photos` alanından değişir.
+- Claude Console'da aylık harcama sınırı da koy; kod hatalı olsa bile faturayı o durdurur.
 - Kategoriler `supabase/functions/_shared/categories.ts` dosyasındadır; uygulama da aynı dosyayı kullanır.
 
 ## Telefonlara dağıtmak

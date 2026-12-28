@@ -62,7 +62,7 @@ export default function People() {
         ? <InviteForm onDone={() => { setAdding(false); void load(); }} />
         : <Button label="Kişi davet et" icon="account-plus-outline" onPress={() => setAdding(true)} />}
 
-      {invites.length > 0 && <T v="heading">Bekleyen davetler</T>}
+      {invites.length > 0 && <T v="heading" style={{ marginTop: space.s }}>Bekleyen davetler</T>}
       {invites.map((i) => (
         <Card key={i.email} style={{ gap: space.s }}>
           <View>
@@ -79,7 +79,7 @@ export default function People() {
         </Card>
       ))}
 
-      <T v="heading">Ekip</T>
+      <T v="heading" style={{ marginTop: space.s }}>Ekip</T>
       {!people && !error && <Loading />}
       {people?.map((p) => {
         const self = p.id === me.id;

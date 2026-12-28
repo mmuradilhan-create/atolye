@@ -37,7 +37,7 @@ export default function Return() {
     <Page footer={
       <Button icon="camera" disabled={chosen.length === 0}
         label={chosen.length ? `Fotoğraf çek (${chosen.length} alet)` : 'Fotoğraf çek'}
-        onPress={() => router.push({
+        onPress={() => router.navigate({
           pathname: '/return/photo', params: { loans: chosen.map((u) => u.loanId).join(',') },
         })} />
     }>
