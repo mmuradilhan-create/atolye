@@ -282,6 +282,26 @@ test('ad düzeltme ve iki kaydı birleştirme', async () => {
   assert.deepEqual(await units(ali, b), []);
 });
 
+test('ölçü ada yazılsa da aynı alettir; aletleri kaldırılmış kayıt adı tutmaz', async () => {
+  const n = name('Darbeli matkap');
+  await take(ali, [{ kind: 'new_type', name: n, size: '18 V', category: 'x1' }]);
+  await take(ali, [{ kind: 'new_type', name: `${n} 18V`, category: 'x1' }]);
+  assert.deepEqual((await units(ali, n)).map((u) => [u.size, u.unit_no]), [['18 V', 1], ['18 V', 2]]);
+  await take(ali, [{ kind: 'new_type', name: n, size: '12 V', category: 'x1' }]);
+  assert.equal((await units(ali, n)).length, 3);
+
+  const [eski, yeni] = [name('Eskisi'), name('Yenisi')];
+  await take(ali, [eski, yeni].map((x) => ({ kind: 'new_type', name: x, category: 'x1' })));
+  const u = (await units(ali, eski))[0];
+  await ali.db.rpc('return_tools', { p_loan_ids: [u.loan_id], p_photo_path: await photo(ali) });
+  assert.equal((await boss.db.rpc('remove_tool', { p_tool_id: u.tool_id })).error, null);
+  const type_id = (await units(ali, yeni))[0].type_id;
+  assert.equal((await boss.db.rpc('update_tool_type',
+    { p_type_id: type_id, p_name: eski, p_size: null, p_category: 'x1' })).error, null);
+  assert.deepEqual((await units(ali, eski)).map((x) => x.type_id), [type_id]);
+  assert.ok((await boss.db.rpc('absorb_type', { p_from: type_id, p_into: type_id })).error);
+});
+
 test('fotoğrafsız veya başkasının fotoğrafıyla işlem yapılamaz', async () => {
   const other = await photo(veli);
   for (const path of [null, `${ali.id}/2026-12/yok.jpg`, other]) {
