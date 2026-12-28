@@ -1,84 +1,225 @@
 // Yardım ekranının metni. Aynı metin tanıtım dokümanında da var; birini değiştirince
-// ötekini de değiştir. Ekranlardaki düğme adlarıyla birebir aynı olmalı.
-export type HelpSection = {
+// ötekini de değiştir. *Yıldız* arasındaki ad koyu yazılır; ekrandaki adla birebir aynı olmalı.
+export type HelpItem = {
   title: string;
+  /** Doğru ve yanlış örnek fotoğraf. */
+  photos?: 'take' | 'return';
   lead?: string;
   steps?: string[];
   points?: { title?: string; text: string }[];
   note?: string;
+  /** Cevabın altındaki düğme: telefonun uygulama ayarları veya yeni sürüm (yalnızca Android). */
+  button?: 'settings' | 'update';
 };
 
-export const HELP: HelpSection[] = [
+/** manager: yalnızca sorumlu görür. */
+export type HelpGroup = { title: string; manager?: true; items: HelpItem[] };
+
+export const HELP: HelpGroup[] = [
   {
-    title: 'Ne işe yarar',
-    lead: 'Uygulama, atölyedeki her aletin o an kimde olduğunu ve ne zaman geri geleceğini gösterir. Alet alırken fotoğraf çekersin; uygulama aletleri tanır, her birini fotoğraftan kesip adıyla kaydeder. Geri bırakırken yine fotoğraf çekersin ve alet üstünden düşer.',
-    note: 'Alet listesini önceden girmek gerekmez. Liste, ekip alet aldıkça kendiliğinden oluşur.',
-  },
-  {
-    title: 'Alet alırken',
-    steps: [
-      'Ana ekranda Al düğmesine bas.',
-      'Aldığın aletleri üst üste binmeyecek şekilde yan yana koy ve tek fotoğraf çek.',
-      'Uygulamanın bulduğu aletleri kontrol et. Yanlış adı düzelt, fazlayı çıkar, eksik olanı Alet ekle ile yaz.',
-      'Soru çıkarsa cevapla. Örneğin kayıtlı bütün penseler dışarıdaysa, elindekinin yeni bir pense mi olduğunu yoksa birinden mi devraldığını sorar.',
-      'Geri getireceğin zamanı seç ve Kaydet düğmesine bas.',
-    ],
-    note: 'Uygulama aletleri tanıyamazsa işlem durmaz; aletleri elle ekleyip devam edersin.',
-  },
-  {
-    title: 'Alet bırakırken',
-    steps: [
-      'Ana ekranda Bırak düğmesine bas.',
-      'Bıraktığın aletleri seç.',
-      'Aletleri yerine koy ve hepsi görünecek şekilde fotoğrafını çek.',
-      'Uygulama fotoğrafı alırken çektiğinle karşılaştırır. Eksik bir alet varsa adını söyler. Unuttuysan yerine koyup yeniden çek.',
-      'Sonucu kontrol et ve Bıraktım düğmesine bas.',
-    ],
-    note: 'Fotoğrafta görünmeyen alet, sen aksini seçmedikçe üstünde kalır. Bıraktım, fotoğrafta çıkmadı dersen bu, aletin geçmişine yazılır. Bırakma fotoğrafı da geçmişte durur. Alet sonradan bulunamazsa en son nereye bırakıldığına buradan bakılır. Aletin ekranındaki büyük fotoğraf da her alışta ve bırakışta yenilenir.',
-  },
-  {
-    title: 'Süre ve hatırlatmalar',
-    lead: 'Süren dolmadan 1 saat önce ve dolduğu anda telefonuna hatırlatma gelir. Bunun için uygulama ilk sorduğunda bildirimlere izin ver.',
-    points: [
-      { text: 'İş uzadıysa ana ekranda alete dokun ve Süreyi uzat düğmesiyle yeni zamanı seç. Uzatmalar aletin geçmişinde görünür.' },
-      { text: 'Geciken aletler listede herkese kırmızı görünür.' },
-    ],
-  },
-  {
-    title: 'Kayıp, bozuk veya başkasındaki alet',
-    points: [
-      { title: 'Kayıp veya bozuk', text: 'Aleti listede aç, Kayıp ya da Bozuk düğmesine bas ve kısa bir not yaz. Alet senin üstündeyse üstünden düşer, sorumlu listede görür.' },
-      { title: 'Aradığın alet yerinde yok', text: 'Aletler sekmesinde adını yaz ya da üstteki kategori düğmelerinden seç. Kimde olduğunu ve ne zaman getireceğini görürsün.' },
-      { title: 'Aleti arkadaşından aldın', text: 'Her zamanki gibi Al ile fotoğraf çek. Uygulama aletin onda göründüğünü söyler, Ondan devraldım seçeneğine basınca kayıt sana geçer.' },
+    title: 'Al ve bırak',
+    items: [
+      {
+        title: 'Alet nasıl alınır?',
+        photos: 'take',
+        steps: [
+          'Aletleri yan yana koy.',
+          '*Bendekiler* ekranında *Al* düğmesine bas, tek fotoğraf çek.',
+          'Çıkan listeye bak. Adı yanlışsa *Düzelt*, eksikse *Alet ekle*, fazlaysa çarpıya bas.',
+          '*Devam* düğmesine bas, geri getireceğin zamanı seç.',
+          '*Kaydet* düğmesine bas. Aletler artık senin üstünde.',
+        ],
+      },
+      {
+        title: 'Alet nasıl bırakılır?',
+        photos: 'return',
+        steps: [
+          'Aletleri yerine koy.',
+          '*Bendekiler* ekranında *Bırak* düğmesine bas ve bıraktıklarını seç.',
+          '*Fotoğraf çek* düğmesine bas, aletleri yerindeyken çek.',
+          'Uygulama aletleri fotoğrafta arar. Eksik yoksa *Bıraktım* düğmesine bas.',
+        ],
+        note: 'Bu fotoğraf aletin geçmişinde kalır. Alet sonradan bulunamazsa en son nereye konduğuna oradan bakılır.',
+      },
+      {
+        title: 'İşim uzadı, süreyi nasıl uzatırım?',
+        lead: '*Bendekiler* ekranında alete dokun ve *Süreyi uzat* düğmesine bas. Yeni zamanı seç, alttaki *Süreyi uzat* düğmesiyle kaydet.',
+        note: 'Uzatmalar aletin geçmişinde görünür. Geciken aletler listede herkese kırmızı görünür.',
+      },
+      {
+        title: 'Aradığım alet kimde?',
+        lead: '*Aletler* sekmesinde adını yaz ya da üstteki kategorilerden seç. Kimde olduğunu ve ne zaman geleceğini görürsün.',
+      },
     ],
   },
   {
-    title: 'Sorumlu ne yapar',
-    lead: 'Sorumlunun ekranında fazladan bir Sorumlu sekmesi vardır. Buradan:',
-    points: [
-      { text: 'Dışarıdaki aletleri görür, gecikenler en üstte durur.' },
-      { text: 'Kişi davet eder. Uygulama 8 haneli bir kod verir. Paylaş düğmesi kodu ve kurulum bağlantısını birlikte gönderir; kişi bu kodla kendi hesabını açar.' },
-      { text: 'Yanlış alet adını düzeltir, iki farklı adla kaydolmuş aynı aleti birleştirir, hatalı kaydı kaldırır.' },
-      { text: 'Bulunan veya onarılan aleti yeniden kullanıma açar.' },
-      { text: 'Bir başkasının üstündeki aleti geri bırakılmış olarak işaretler.' },
+    title: 'Bir sorun var',
+    items: [
+      {
+        title: 'Aleti yanlış tanıdı',
+        points: [
+          { title: 'Kaydetmediysen', text: 'Aletin altındaki *Düzelt* yazısına bas. Doğru adı yaz ya da *Listeden seç* altında çıkana dokun.' },
+          { title: 'Kaydettiysen', text: 'Sorumluya söyle, kaydı o düzeltir.' },
+        ],
+      },
+      {
+        title: 'Aldığımdan az alet çıktı',
+        photos: 'take',
+        points: [
+          { text: 'Aletleri yan yana, aralarında boşluk kalacak şekilde koy ve *Yeniden çek* düğmesine bas. Liste yeni fotoğrafla baştan oluşur.' },
+          { text: 'Yine çıkmazsa ya da hiç alet tanınmazsa *Alet ekle* düğmesine bas ve adını yaz.' },
+          { text: 'Aletler tek fotoğrafa sığmıyorsa sığanları kaydet, kalanlar için yeniden *Al* düğmesine bas.' },
+        ],
+      },
+      {
+        title: '“Elindeki hangisi?” diye soruyor',
+        lead: 'Bu aletin kayıtlı olanları atölyede görünmüyor. Sana uyanı seç:',
+        points: [
+          { title: 'Ondan devraldım', text: 'Aleti o kişiden aldın. Kayıt sana geçer.' },
+          { title: 'Yeni bir tane', text: 'Aynı aletten bir tane daha varmış, ilk kez kaydediliyor.' },
+          { title: 'Kayıp olanı buldum', text: 'Kayıp görünen alet elinde.' },
+          { title: 'Bozuk olanı aldım', text: 'Bozuk görünen aleti aldın.' },
+        ],
+        note: 'Aynı aletten birkaç tane varsa her birinin numarası olur: Pense 1, Pense 2.',
+      },
+      {
+        title: 'Aleti arkadaşımdan aldım',
+        lead: '*Al* ile fotoğrafını çek ve *Ondan devraldım* seçeneğine bas. Kayıt senin üstüne geçer.',
+        note: 'Seçenek görünmüyorsa aletin altındaki *Düzelt* yazısına bas, orada çıkar.',
+      },
+      {
+        title: 'Al ya da Bırak düğmesine basmayı unuttum',
+        points: [
+          { title: 'Alırken unuttuysan', text: 'Alet hâlâ sendeyse şimdi *Al* ile kaydet. Geri koyduysan bir şey yapman gerekmez.' },
+          { title: 'Bırakırken unuttuysan', text: 'Aletin yanına dön ve şimdi *Bırak* ile fotoğrafını çek. Dönemiyorsan sorumluya söyle, senin yerine o bırakır.' },
+        ],
+      },
+      {
+        title: 'Bırakırken “Fotoğrafta görünmüyor” yazıyor',
+        points: [
+          { title: 'Yerine koymayı unuttuysan', text: 'Şimdi koy ve *Yeniden çek* düğmesine bas.' },
+          { title: 'Alet sendeyse', text: '*Bende kalsın* seçili dursun. Yalnızca ötekiler bırakılır.' },
+          { title: 'Yerinde ama çıkmadıysa', text: '*Bıraktım, fotoğrafta çıkmadı* seçeneğine bas. Bu, aletin geçmişine yazılır.' },
+          { title: 'Takımın bir parçası eksikse', text: 'Parçayı yerine koyup yeniden çek. Eksik bırakıyorsan *Böyle bıraktım* seçeneğine bas.' },
+        ],
+      },
+      {
+        title: 'Alet kayboldu ya da bozuldu',
+        lead: '*Aletler* sekmesinde aleti aç, *Kayıp* ya da *Bozuk* düğmesine bas. İstersen kısa bir not yaz ve bildir. Alet üstündeyse düşer, sorumlu listesinde görür.',
+        note: 'Alet başkasının üstündeyse bu düğmeler çıkmaz. O kişi ya da sorumlu bildirir. Kayıp alet bulunursa sorumlu yeniden kullanıma açar.',
+      },
+      {
+        title: 'Hatırlatma gelmiyor',
+        lead: 'Hatırlatma, süren dolmadan 1 saat önce ve dolduğunda gelir. Aleti getirmezsen ertesi gün bir kez daha gelir. Gelmiyorsa:',
+        steps: [
+          'Alttaki *Ayarları aç* düğmesine bas.',
+          '*Bildirimler* satırına gir, izni aç.',
+          'Samsung telefonda geri dön, *Pil* satırına gir ve *Kısıtlanmadı* ya da *Kısıtlanmamış* yazanı seç.',
+          'Yine gelmezse telefonun ayarlarında *Pil*, sonra *Arka plan kullanım sınırları* bölümüne gir. Atölye uyuyan uygulamalar arasındaysa çıkar.',
+        ],
+        note: 'Hesabından çıkış yaptıysan hatırlatma gelmez. Yeniden giriş yap.',
+        button: 'settings',
+      },
+      {
+        title: 'Kamera açılmıyor',
+        points: [
+          { title: '“Kamera izni gerekiyor” yazıyorsa', text: 'Alttaki *Ayarları aç* düğmesine bas ve kameraya izin ver. Android telefonda *İzinler* bölümündedir.' },
+          { title: '“Kamera açılamadı” yazıyorsa', text: 'Kamerayı kullanan başka uygulamaları kapat ve yeniden dene.' },
+        ],
+        button: 'settings',
+      },
+      {
+        title: 'İnternet yokken çalışır mı?',
+        lead: 'Hayır. Almak ve bırakmak için internet gerekir. Bulunduğun ekranı kapatma, bağlantı gelince yeniden dene.',
+      },
     ],
-    note: 'Sorumlulardan biri aynı zamanda admindir. Sorumlu atamayı, şifresini unutan kişiye geçici şifre vermeyi ve ayrılan kişinin hesabını kapatmayı yalnızca admin yapar.',
   },
   {
-    title: 'Fotoğraflar ve gizlilik',
-    lead: 'Kayıtlar ve fotoğraflar atölyenin kendi kapalı hesabında durur. Yalnızca davet edilen ekip üyeleri görebilir.',
-    points: [
-      { text: 'Alırken ve bırakırken çekilen fotoğrafların küçültülmüş hali, aletlerin tanınması için Claude adlı yapay zekâya gönderilir. Yanında yalnızca kayıtlı alet adları gider; kişi adı, e-posta ve konum bilgisi gitmez. Fotoğraf orada en fazla 30 gün geçici olarak saklanabilir. Kötüye kullanım şüphesi ve yasal zorunluluk bunun istisnasıdır.' },
+    title: 'Hesap ve uygulama',
+    items: [
+      {
+        title: 'Yeni sürüm nasıl kurulur?',
+        steps: [
+          'Alttaki *Yeni sürümü indir* düğmesine bas.',
+          'İnen dosyayı aç ve kurulumu onayla. Telefon sorarsa bu kaynağa izin ver.',
+        ],
+        note: 'Eski uygulamayı silme, yenisi üstüne kurulur. Kayıtların durur.',
+        button: 'update',
+      },
+      {
+        title: 'Şifremi unuttum ya da değiştireceğim',
+        points: [
+          { title: 'Unuttuysan', text: 'Adminden geçici şifre iste ve onunla gir.' },
+          { title: 'Değiştirmek için', text: '*Bendekiler* ekranında sağ üstteki kişi simgesine bas. Yeni şifreni yaz ve *Şifreyi değiştir* düğmesine bas.' },
+        ],
+      },
+      {
+        title: 'Telefonumu değiştirdim',
+        lead: 'Yeni telefonda aynı e-posta ve şifreyle gir. Kayıtların yerinde durur.',
+        note: 'Eski telefonu başkasına vereceksen önce orada kişi simgesine, sonra *Çıkış yap* düğmesine bas.',
+      },
+      {
+        title: 'Fotoğrafları kim görür?',
+        lead: 'Kayıtlar ve fotoğraflar atölyenin kendi kapalı hesabında durur. Yalnızca davet edilen ekip üyeleri görebilir.',
+        points: [
+          { text: 'Alırken ve bırakırken çekilen fotoğrafların küçültülmüş hali, aletlerin tanınması için Claude adlı yapay zekâya gönderilir. Yanında yalnızca kayıtlı alet adları gider; kişi adı, e-posta ve konum bilgisi gitmez.' },
+          { text: 'Fotoğraf orada en fazla 30 gün geçici olarak saklanabilir. Kötüye kullanım şüphesi ve yasal zorunluluk bunun istisnasıdır.' },
+        ],
+        note: 'Fotoğraf çekerken kadraja insan girmemesine dikkat et.',
+      },
+      {
+        title: 'Sorumlu ne yapar, admin ne yapar?',
+        points: [
+          { title: 'Herkes', text: 'Alır, bırakır, kendi süresini uzatır, kayıp veya bozuk aleti bildirir.' },
+          { title: 'Sorumlu', text: 'Ayrıca ekibe kişi davet eder, alet kayıtlarını düzeltir, başkasının üstündeki aleti geri alır, kayıp veya bozuk aleti yeniden kullanıma açar.' },
+          { title: 'Admin', text: 'Sorumlulardan biridir. Geçici şifre vermeyi, sorumlu atamayı ve hesap kapatmayı yalnızca o yapar.' },
+        ],
+      },
     ],
-    note: 'Fotoğraf çekerken kadraja insan girmemesine dikkat et.',
   },
   {
-    title: 'Sık sorulanlar',
-    points: [
-      { title: 'Aynı aletten birkaç tane varsa ne olur?', text: 'Her birine numara verilir: Pense 1, Pense 2, Pense 3. Uygulama kaçının atölyede, kaçının dışarıda olduğunu sayar.' },
-      { title: 'İnternet yoksa çalışır mı?', text: 'Hayır. Almak ve bırakmak için internet gerekir. Bağlantı gelince tekrar dene.' },
-      { title: 'Şifremi unuttum, ne yapayım?', text: 'Admin sana geçici bir şifre verir. Girdikten sonra Hesabım ekranından değiştir.' },
-      { title: 'Telefonumu değiştirdim, kayıtlarım gider mi?', text: 'Hayır. Yeni telefonda aynı e-posta ve şifreyle gir, hepsi yerinde olur.' },
+    title: 'Sorumlu için',
+    manager: true,
+    items: [
+      {
+        title: 'Aletleri önceden listeye girmem gerekir mi?',
+        lead: 'Hayır. Liste, ekip alet aldıkça kendiliğinden oluşur.',
+      },
+      {
+        title: 'Ekibe kişi nasıl eklenir?',
+        steps: [
+          '*Sorumlu* sekmesinde *Kişiler ve davetler*, sonra *Kişi davet et* düğmesine bas.',
+          'Adını ve e-postasını yaz, *Davet kodu oluştur* düğmesine bas.',
+          '*Paylaş* ile kodu ve indirme bağlantısını gönder.',
+          'Kişi uygulamada *Davet kodum var* yazısına basar ve kendi şifresini belirler.',
+        ],
+      },
+      {
+        title: 'Başkasının üstündeki alet geri geldi',
+        lead: '*Sorumlu* sekmesinde alete dokun ve *Geri alındı* düğmesine bas. Aletin fotoğrafını çek, sonra *Bıraktım* düğmesine bas.',
+      },
+      {
+        title: 'Alet kaydı yanlış',
+        lead: '*Aletler* sekmesinde aleti aç ve *Kaydı düzenle* düğmesine bas.',
+        points: [
+          { title: 'Adı yanlışsa', text: 'Düzelt ve *Değişiklikleri kaydet* düğmesine bas.' },
+          { title: 'Aynı alet iki adla kayıtlıysa', text: '*Başka kayıtla birleştir* bölümünde öteki kaydı seç, *Birleştir* düğmesine bas.' },
+          { title: 'Kayıt fazlaysa', text: '*Kaldır* düğmesine bas. Alet dışarıdaysa önce geri alınmalı.' },
+        ],
+      },
+      {
+        title: 'Kayıp alet bulundu, bozuk alet onarıldı',
+        lead: 'Aleti aç ve *Bulundu, kullanıma aç* ya da *Onarıldı, kullanıma aç* düğmesine bas.',
+      },
+      {
+        title: 'Geçici şifre, sorumlu atama, hesap kapatma',
+        lead: 'Bunları yalnızca admin yapar. *Kişiler ve davetler* ekranında kişinin yanındaki *Düzenle* düğmesine bas.',
+        points: [
+          { title: 'Geçici şifre ver', text: 'Çıkan şifreyi kişiye ilet, bir daha gösterilmez.' },
+          { title: 'Sorumlu yap', text: 'Kişinin ekranında Sorumlu sekmesi açılır.' },
+          { title: 'Hesabı kapat', text: 'Kişi artık giremez, geçmişi durur. Üstünde alet varsa önce geri alınmalı.' },
+        ],
+      },
     ],
   },
 ];
