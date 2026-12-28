@@ -80,6 +80,8 @@ export class SupabaseBackend implements Backend {
         storage: AsyncStorage, persistSession: true, autoRefreshToken: true,
         detectSessionInUrl: false,
       },
+      // Android'de kopuk bağlantıdaki istek kendiliğinden bitmez, düğme sonsuza dek dönerdi.
+      db: { timeout: 20_000 },
     });
     if (Platform.OS !== 'web') {
       // Uygulama arka plandayken oturum yenileme durur; öne gelince sürdür.

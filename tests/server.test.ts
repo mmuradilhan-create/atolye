@@ -302,6 +302,26 @@ test('ölçü ada yazılsa da aynı alettir; aletleri kaldırılmış kayıt ad�
   assert.ok((await boss.db.rpc('absorb_type', { p_from: type_id, p_into: type_id })).error);
 });
 
+test('cevabı ulaşmayan kayıt yeniden gönderilince ikinci kez yazılmaz', async () => {
+  const n = name('Mengene');
+  const args = { p_photo_path: await photo(ali), p_due_at: soon(),
+    p_items: [{ kind: 'new_type', name: n, category: 'x1' }] };
+  const [ilk, ikinci] = await Promise.all([1, 2].map(() => ali.db.rpc('take_tools', args)));
+  assert.deepEqual([ilk.error, ikinci.error], [null, null]);
+  assert.equal(ilk.data, ikinci.data);
+  assert.equal((await units(ali, n)).length, 1);
+
+  const loan = (await units(ali, n))[0].loan_id;
+  const back = { p_loan_ids: [loan], p_photo_path: await photo(ali) };
+  assert.equal((await ali.db.rpc('return_tools', back)).error, null);
+  assert.equal((await ali.db.rpc('return_tools', back)).error, null);
+  const { data: rows } = await ali.db.from('tool_events').select('kind')
+    .eq('tool_id', (await units(ali, n))[0].tool_id).order('id');
+  assert.deepEqual(rows!.map((r) => r.kind), ['added', 'taken', 'returned']);
+  assert.equal((await ali.db.rpc('return_tools', { ...back, p_photo_path: await photo(ali) }))
+    .error?.message, 'loan_gone');
+});
+
 test('fotoğrafsız veya başkasının fotoğrafıyla işlem yapılamaz', async () => {
   const other = await photo(veli);
   for (const path of [null, `${ali.id}/2026-12/yok.jpg`, other]) {

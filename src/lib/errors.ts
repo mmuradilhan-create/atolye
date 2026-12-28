@@ -44,7 +44,7 @@ export function toAppError(e: unknown, fallback: ErrorCode = 'unknown'): AppErro
   const message = (e as { message?: unknown } | null)?.message;
   if (typeof message === 'string') {
     if (Object.hasOwn(MESSAGES, message)) return new AppError(message as ErrorCode, e);
-    if (/network|failed to fetch|fetch failed|timed? ?out/i.test(message)) {
+    if (/network|failed to fetch|fetch failed|timed? ?out|abort/i.test(message)) {
       return new AppError('offline', e);
     }
   }

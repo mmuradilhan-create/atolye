@@ -105,6 +105,8 @@ drop index public.tool_types_key;
 create unique index tool_types_key
   on public.tool_types (workshop_id, public.type_key(name, size));
 create unique index profiles_one_admin on public.profiles (workshop_id) where is_admin;
+-- Bağlantı koparsa telefon aynı kaydı yeniden gönderir; aynı fotoğrafla ikinci alış yazılmaz.
+create unique index checkouts_photo on public.checkouts (photo_path);
 create index recognitions_by_workshop on public.recognitions (workshop_id, created_at desc);
 
 -- -------------------------------------------------------------- okuma yetkileri
@@ -283,12 +285,19 @@ begin
   end if;
   perform public.check_photo(p_photo_path, v_user);
 
+  insert into public.checkouts (user_id, photo_path) values (v_user, p_photo_path)
+  on conflict (photo_path) do nothing returning id into v_checkout;
+  if v_checkout is null then
+    -- Önceki denemenin cevabı telefona ulaşmamış; kayıt tamam.
+    select id into v_checkout from public.checkouts where photo_path = p_photo_path;
+    return v_checkout;
+  end if;
+
   update public.recognitions set confirmed = p_items
    where id = p_recognition_id and user_id = v_user and confirmed is null;
-  if not found then p_recognition_id := null; end if;
-
-  insert into public.checkouts (user_id, photo_path, recognition_id)
-  values (v_user, p_photo_path, p_recognition_id) returning id into v_checkout;
+  if found then
+    update public.checkouts set recognition_id = p_recognition_id where id = v_checkout;
+  end if;
 
   for v_item in select * from jsonb_array_elements(p_items) loop
     v_kind := v_item ->> 'kind';
@@ -389,6 +398,12 @@ begin
     values (v_loan.tool_id, v_user, 'returned', p_photo_path, v_note);
     v_count := v_count + 1;
   end loop;
+  -- Cevabı telefona ulaşmamış bırakma aynı fotoğrafla yeniden gelir; iş zaten bitmiştir.
+  if v_count = 0 and not exists (
+    select 1 from unnest(p_loan_ids) x left join public.loans l
+      on l.id = x and l.return_photo_path = p_photo_path where l.id is null) then
+    return;
+  end if;
   -- Biri bile başkasına geçmişse hepsi geri alınır, kullanıcı listeyi yeniler.
   if v_count <> (select count(distinct x) from unnest(p_loan_ids) x) then
     perform public.fail('loan_gone');
