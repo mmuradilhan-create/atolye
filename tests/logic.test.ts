@@ -1,12 +1,75 @@
 // Ekranlardan bağımsız kurallar. Çalıştırma: npm test
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { mock, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
 import { duePresets, remaining, when } from '../src/lib/dates.ts';
 import { photoSize } from '../src/lib/photo-size.ts';
 import { planItems, toTakeItem, type DraftItem } from '../src/lib/plan.ts';
 import { countCategories, groupTypes, matchType, searchTypes, typeKey } from '../src/lib/tools.ts';
-import type { ToolStatus, ToolUnit } from '../src/lib/types.ts';
+import type { LoanedUnit, ToolStatus, ToolUnit } from '../src/lib/types.ts';
+
+// Hatırlatma ve yenileme kuralları telefon paketlerini ister. Onların yerine aşağıdaki sahte telefon geçer.
+const phone = {
+  granted: true, canAskAgain: true, asked: 0, answer: (_granted: boolean) => {},
+  scheduled: new Map<string, { title: string; body: string; date: Date }>(),
+  presented: new Set<string>(), log: [] as string[],
+};
+const later = () => new Promise((r) => setImmediate(r));
+const notifications = {
+  AndroidImportance: { HIGH: 6 }, SchedulableTriggerInputTypes: { DATE: 'date' },
+  setNotificationHandler() {}, async setNotificationChannelAsync() {},
+  addNotificationResponseReceivedListener: () => ({ remove() {} }),
+  getPermissionsAsync: async () => ({ granted: phone.granted, canAskAgain: phone.canAskAgain }),
+  requestPermissionsAsync: () => new Promise<void>((resolve) => {
+    phone.asked++;
+    phone.answer = (granted) => { phone.granted = granted; resolve(); };
+  }),
+  async getAllScheduledNotificationsAsync() {
+    await later();
+    return [...phone.scheduled.keys()].map((identifier) => ({ identifier }));
+  },
+  async getPresentedNotificationsAsync() {
+    return [...phone.presented].map((identifier) => ({ request: { identifier } }));
+  },
+  async scheduleNotificationAsync({ identifier = `rastgele${++n}`, content, trigger }: any) {
+    await later();
+    phone.log.push(identifier);
+    phone.scheduled.set(identifier, { title: content.title, body: content.body, date: trigger.date });
+  },
+  async cancelScheduledNotificationAsync(id: string) { await later(); phone.scheduled.delete(id); },
+  async cancelAllScheduledNotificationsAsync() { await later(); phone.scheduled.clear(); },
+  async dismissNotificationAsync(id: string) { phone.presented.delete(id); },
+  async dismissAllNotificationsAsync() { phone.presented.clear(); },
+};
+Object.assign(globalThis, { notifications });
+const FAKES: Record<string, string> = {
+  'expo-notifications': Object.keys(notifications)
+    .map((name) => `export const ${name} = notifications.${name};`).join(''),
+  'react-native': 'export const Platform = { OS: "android" }; export const AppState = {};',
+  'expo-router': 'export const router = {}; export const usePathname = () => "/";',
+  '@/lib/backend': 'export const backend = {};',
+  './session': 'export const useMe = () => ({});',
+};
+registerHooks({
+  resolve(name, context, next) {
+    if (Object.hasOwn(FAKES, name)) return { url: `sahte:${name}`, shortCircuit: true };
+    const local = name.startsWith('@/') ? new URL(`../src/${name.slice(2)}`, import.meta.url).href : name;
+    return next(/^(file:|\.)/.test(local) && !/\.\w+$/.test(local) ? `${local}.ts` : local, context);
+  },
+  load(url, context, next) {
+    const source = url.startsWith('sahte:') ? FAKES[url.slice(6)]
+      : url.includes('/src/') ? ts.transpile(readFileSync(fileURLToPath(url), 'utf8'), {
+        jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext,
+      }) : null;
+    return source === null ? next(url, context) : { format: 'module', source, shortCircuit: true };
+  },
+});
+const { clearReminders, syncReminders } = await import('../src/lib/reminders.ts');
+const { refresher } = await import('../src/state/tools.tsx');
 
 let n = 0;
 const unit = (typeId: string, status: ToolStatus, holderId: string | null = null): ToolUnit => ({
@@ -94,6 +157,50 @@ test('tarih yazıları', () => {
   assert.deepEqual(remaining(new Date(2026, 11, 28, 15, 0), now), { text: '2 gün gecikti', urgency: 'late' });
 });
 
+test('kalan süre yuvarlanır, bir günden uzunsa takvim günü sayılır', () => {
+  const text = (due: Date, now: Date) => remaining(due, now).text;
+  const now = new Date(2026, 11, 28, 8, 0); // Pazartesi
+  assert.equal(text(new Date(2026, 11, 28, 8, 42), now), '42 dk kaldı');
+  assert.equal(text(new Date(2026, 11, 28, 8, 59, 50), now), '1 saat kaldı'); // "60 dk" değil
+  assert.equal(text(new Date(2026, 11, 28, 10, 58), now), '3 saat kaldı');
+  assert.equal(text(new Date(2026, 11, 30, 7, 0), now), '2 gün kaldı');
+  assert.equal(text(new Date(2026, 11, 27, 18, 0), now), '14 saat gecikti');
+  assert.equal(text(new Date(2026, 11, 25, 18, 0), now), '3 gün gecikti'); // Cumadan beri
+});
+
+test('yaz saati geçişinde gün sayısı ve hazır süreler şaşmaz', () => {
+  const zone = process.env.TZ;
+  process.env.TZ = 'Europe/Berlin';
+  try {
+    const long = new Date(2026, 9, 25, 0, 0); // 25 saatlik gün
+    assert.equal(remaining(new Date(long.getTime() + 24 * 3_600_000), long).text, '1 gün kaldı');
+    const eve = new Date(2026, 9, 24, 20, 0);
+    assert.equal(when(new Date(2026, 9, 25, 18, 0), eve), 'yarın 18:00');
+    assert.ok(duePresets(eve).slice(2).every((p) => p.date.getHours() === 18));
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+});
+
+test('hazır sürelerde aynı zaman iki kez çıkmaz, hafta sonu öncesi pazartesi eklenir', () => {
+  const labels = (now: Date) => duePresets(now).map((p) => `${p.label}, ${when(p.date, now)}`);
+  assert.deepEqual(labels(new Date(2026, 11, 30, 16, 57)), [
+    '3 saat sonra, bugün 20:00', 'Bugün mesai bitimi, bugün 18:00', 'Yarın mesai bitimi, yarın 18:00',
+    '1 hafta sonra, 6 Oca 2027 18:00',
+  ]);
+  const monday = 'Pazartesi mesai bitimi, Pazartesi 18:00';
+  assert.ok(labels(new Date(2026, 11, 25, 17, 40)).includes(monday));
+  assert.ok(labels(new Date(2026, 11, 26, 9, 0)).includes(monday));
+  for (const day of [27, 28, 31]) {
+    assert.ok(!labels(new Date(2026, 11, day, 9, 0)).some((l) => l.startsWith('Pazartesi')));
+  }
+  assert.deepEqual(labels(new Date(2026, 11, 30, 23, 45)), [
+    '1 saat sonra, yarın 00:45', '3 saat sonra, yarın 02:45', 'Yarın mesai bitimi, yarın 18:00',
+    '1 hafta sonra, 6 Oca 2027 18:00',
+  ]);
+});
+
 test('hazır süreler hep ileride; akşam "bugün" seçeneği kaybolur', () => {
   for (const hour of [8, 17, 18, 23]) {
     const now = new Date(2026, 11, 30, hour, 45);
@@ -112,5 +219,125 @@ test('fotoğraf ücret sınırına kadar küçülür, oranı bozulmaz', () => {
     const tiles = Math.ceil(s.width / 28) * Math.ceil(s.height / 28);
     assert.ok(tiles <= 1568 && (tiles > 1450 || Math.max(s.width, s.height) === 1568));
     assert.ok(Math.abs(s.width / s.height / (width / height) - 1) < 0.005);
+  }
+});
+
+const HOUR = 3_600_000;
+const lent = (name: string, dueAt: Date) =>
+  ({ ...unit(name, 'out', 'ben'), dueAt }) as unknown as LoanedUnit;
+const titles = () => [...phone.scheduled.values()].map((r) => r.title);
+/** Yarın öğlen: gece kuralı araya girmez, üç hatırlatma da ileridedir. */
+const noon = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 12); };
+
+test('hatırlatmalar üst üste gelen yenilemelerde bir kez kurulur, aynı anda dolanlar birleşir', async () => {
+  const due = noon();
+  const list = () => ['Pense', 'Matkap', 'Metre', 'Testere'].map((name) => lent(name, due));
+  await Promise.all([syncReminders(list()), syncReminders(list()), syncReminders(list())]);
+  await syncReminders(list());
+  assert.deepEqual([...phone.scheduled.values()], [
+    ['Geri getirme zamanı: 12:00', due.getTime() - HOUR], ['Geri getirme zamanı geldi', due.getTime()],
+    ['Aletler 1 gün gecikti', due.getTime() + 24 * HOUR],
+  ].map(([title, date]) => ({ title, body: 'Pense, Matkap, Metre ve 1 alet daha', date: new Date(date) })));
+  assert.equal(phone.log.length, 3);
+});
+
+test('uzatılan ve bırakılan aletin hatırlatması ve ekrandaki bildirimi kalkar', async () => {
+  const pense = lent('Pense', noon());
+  await syncReminders([pense]);
+  const old = [...phone.scheduled.keys()];
+  phone.presented.add(old[0]);
+  await syncReminders([pense]);
+  assert.equal(phone.presented.size, 1); // Alet hâlâ onda, bildirim durur.
+  await syncReminders([{ ...pense, dueAt: new Date(pense.dueAt.getTime() + 3 * HOUR) }]);
+  assert.equal(phone.scheduled.size, 3);
+  assert.ok(old.every((id) => !phone.scheduled.has(id)));
+  assert.equal(phone.presented.size, 0);
+  await syncReminders([pense]); // Eski zamana dönerse yeniden kurulur.
+  assert.deepEqual([...phone.scheduled.keys()], old);
+  await syncReminders([]);
+  assert.equal(phone.scheduled.size, 0);
+});
+
+test('çok alette en yakın 60 hatırlatma kurulur, gecikmişler yer kaplamaz', async () => {
+  const late = Array.from({ length: 30 }, (_, i) => lent('Eski', new Date(Date.now() - (48 + i) * HOUR)));
+  const next = Array.from({ length: 30 }, (_, i) => lent('Yeni', new Date(noon().getTime() + i * 24 * HOUR)));
+  await syncReminders([...late, ...next]);
+  assert.equal(phone.scheduled.size, 60);
+  assert.ok([...phone.scheduled.values()].every((r) => r.body === 'Yeni' && r.date > new Date()));
+  assert.ok([...phone.scheduled.values()].some((r) => +r.date === +noon() - HOUR));
+});
+
+test('gecikme hatırlatması ertesi gün gelir ama gece çalmaz', async () => {
+  const day = noon();
+  const at = (hour: number) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour);
+  for (const [hour, next, text] of [[23, 20, '21 saat'], [6, 8, '1 gün'], [18, 18, '1 gün']] as const) {
+    await syncReminders([lent('Pense', at(hour))]);
+    const last = [...phone.scheduled.values()].at(-1)!;
+    assert.equal(last.title, `Alet ${text} gecikti`);
+    assert.deepEqual(last.date, new Date(at(next).setDate(day.getDate() + 1)));
+  }
+});
+
+test('çıkış yapınca hatırlatma kalmaz, yolda olan kurulum da geri gelmez', async () => {
+  phone.presented.add('eski');
+  const pending = syncReminders([lent('Pense', noon())]);
+  await later();
+  await later(); // Kurulum yarıda.
+  await clearReminders();
+  await pending;
+  assert.equal(phone.scheduled.size + phone.presented.size, 0);
+});
+
+test('bildirim izni her yenilemede sorulmaz; sonradan açılırsa hatırlatmalar kurulur', async () => {
+  phone.granted = false;
+  const list = () => [lent('Pense', noon())];
+  assert.equal(await syncReminders([]), true);
+  assert.equal(phone.asked, 0); // Hatırlatılacak alet yokken sorma.
+  await syncReminders(list());
+  await syncReminders(list()); // Soru ekrandayken gelen yenileme.
+  phone.answer(false);
+  await later();
+  assert.equal(await syncReminders(list()), false);
+  assert.equal(phone.asked, 1);
+  phone.granted = true; // Telefonun ayarlarından açtı.
+  assert.equal(await syncReminders(list()), true);
+  assert.equal(titles().length, 3);
+  await clearReminders();
+});
+
+test('liste yenilemede eski cevap yenisinin üstüne yazılmaz, geciken cevap bildirilir', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const answers: { resolve: (s: string) => void; reject: (e: Error) => void }[] = [];
+    const seen: string[] = [];
+    const refresh = refresher(
+      () => new Promise<string>((resolve, reject) => answers.push({ resolve, reject })),
+      (list, askedAt) => seen.push(`${list} ${askedAt.getTime()}`),
+      (e) => seen.push((e as { code?: string }).code ?? 'hata'));
+
+    const first = refresh();
+    mock.timers.tick(1000);
+    const second = refresh();
+    answers[1].resolve('yeni');
+    await second;
+    answers[0].resolve('eski');
+    await first;
+    assert.deepEqual(seen.splice(0), ['yeni 1000']); // Liste, sorulduğu anın halidir.
+
+    const slow = refresh();
+    mock.timers.tick(5000);
+    await slow; // Bekleyen ekran bırakılır, ama geç gelen cevap yine işe yarar.
+    answers[2].resolve('geç');
+    await later();
+    assert.deepEqual(seen.splice(0), ['offline', 'geç 1000']);
+
+    const dropped = refresh();
+    const latest = refresh();
+    answers[3].reject(new Error());
+    answers[4].resolve('son');
+    await Promise.all([dropped, latest]);
+    assert.deepEqual(seen, ['son 6000']); // Yenisi yoldayken eskisinin hatası gösterilmez.
+  } finally {
+    mock.timers.reset();
   }
 });

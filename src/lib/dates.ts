@@ -27,18 +27,20 @@ export function when(d: Date, now = new Date()): string {
   return `${day} ${clock(d)}`;
 }
 
-function span(ms: number): string {
-  if (ms < HOUR) return `${Math.max(1, Math.round(ms / MINUTE))} dk`;
-  if (ms < DAY) return `${Math.floor(ms / HOUR)} saat`;
-  return `${Math.floor(ms / DAY)} gün`;
+/** Aradan geçen süre. Bir günden uzunsa takvim günü sayılır: cumadan pazartesiye 3 gündür. */
+function span(from: Date, to: Date): string {
+  const ms = to.getTime() - from.getTime();
+  if (ms >= DAY) return `${Math.max(1, dayDiff(to, from))} gün`;
+  const minutes = Math.max(1, Math.round(ms / MINUTE));
+  return minutes < 60 ? `${minutes} dk` : `${Math.round(minutes / 60)} saat`;
 }
 
 export type Urgency = 'ok' | 'soon' | 'late';
 
 export function remaining(due: Date, now = new Date()): { text: string; urgency: Urgency } {
   const ms = due.getTime() - now.getTime();
-  if (ms <= 0) return { text: `${span(-ms)} gecikti`, urgency: 'late' };
-  return { text: `${span(ms)} kaldı`, urgency: ms <= HOUR ? 'soon' : 'ok' };
+  if (ms <= 0) return { text: `${span(due, now)} gecikti`, urgency: 'late' };
+  return { text: `${span(now, due)} kaldı`, urgency: ms <= HOUR ? 'soon' : 'ok' };
 }
 
 export type Preset = { label: string; date: Date };
@@ -52,11 +54,17 @@ export function duePresets(now = new Date()): Preset[] {
     d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0);
     return d;
   };
+  const today = at(0, 18);
+  const day = now.getDay();
   return [
-    { label: '1 saat sonra', date: inHours(1) },
-    { label: '3 saat sonra', date: inHours(3) },
-    { label: 'Bugün mesai bitimi', date: at(0, 18) },
+    ...[
+      { label: '1 saat sonra', date: inHours(1) },
+      { label: '3 saat sonra', date: inHours(3) },
+    ].filter((p) => p.date.getTime() !== today.getTime()), // Aynı zaman iki satırda durmasın.
+    { label: 'Bugün mesai bitimi', date: today },
     { label: 'Yarın mesai bitimi', date: at(1, 18) },
+    // Cuma ve cumartesi alınan alet çoğunlukla hafta sonunu dışarıda geçirir.
+    ...(day >= 5 ? [{ label: 'Pazartesi mesai bitimi', date: at(8 - day, 18) }] : []),
     { label: '1 hafta sonra', date: at(7, 18) },
   ].filter((p) => p.date.getTime() - now.getTime() > 30 * MINUTE);
 }
