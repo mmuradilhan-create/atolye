@@ -72,11 +72,14 @@ export class DemoBackend implements Backend {
     return this.team.find((p) => p.id === userId)?.fullName ?? '?';
   }
 
-  private lend(u: ToolUnit, userId: string, dueAt: Date, photoPath: string | null = null) {
+  private lend(
+    u: ToolUnit, userId: string, dueAt: Date, crop: string | null = null,
+    photoPath: string | null = null,
+  ) {
     const from = u.holderName;
     Object.assign(u, {
       status: 'out', loanId: id('loan'), holderId: userId, holderName: this.nameOf(userId),
-      takenAt: new Date(), dueAt, photoPath: u.photoPath ?? photoPath,
+      takenAt: new Date(), dueAt, photoPath: crop ?? u.photoPath,
     });
     this.note(u.toolId, from ? 'transferred' : 'taken', userId, { dueAt, note: from, photoPath });
   }
@@ -141,9 +144,11 @@ export class DemoBackend implements Backend {
     };
   }
   async uploadPhoto(photo: Photo) { return photo.uri; }
+  async uploadFull() {}
   async photoUrl(path: string) { return path; }
+  async fullPhotoUrl(path: string) { return path; }
 
-  async take({ items, dueAt }: TakeInput) {
+  async take({ items, dueAt, photoPath }: TakeInput) {
     for (const item of items) {
       let u: ToolUnit | undefined;
       if (item.kind === 'transfer') {
@@ -163,7 +168,7 @@ export class DemoBackend implements Backend {
         u = this.addUnit(
           { typeId: like?.typeId ?? id('type'), name, size, category }, item.photoPath);
       }
-      this.lend(u, ME, dueAt, item.photoPath);
+      this.lend(u, ME, dueAt, item.photoPath, photoPath);
     }
   }
   async giveBack({ loanIds, photoPath }: ReturnInput) {

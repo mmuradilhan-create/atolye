@@ -22,7 +22,7 @@ const TEXT: Record<Mode, { title: string; detail: string; submit: string; link: 
   },
   open: {
     title: 'Yeni atölye aç',
-    detail: 'Atölyenin sorumlusu sen olursun. Ekibini sonra uygulamadan davet edersin.',
+    detail: 'Atölyenin sahibi sen olursun. Ekibini sonra uygulamadan davet edersin.',
     submit: 'Atölyeyi aç', link: 'Yeni atölye aç',
   },
 };
@@ -107,7 +107,7 @@ export default function Login() {
         ))}
         {mode === 'login' && (
           <T v="small" tint={color.quiet} style={{ textAlign: 'center' }}>
-            Şifreni unuttuysan adminden geçici şifre iste.
+            Şifreni unuttuysan atölye sahibinden geçici şifre iste.
           </T>
         )}
       </View>

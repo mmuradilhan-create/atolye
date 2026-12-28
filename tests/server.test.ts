@@ -62,7 +62,7 @@ async function join(email: string, code: string): Promise<User> {
   return { db, id: data.user!.id, email };
 }
 
-/** README'deki gibi: atölyesi boş davet yeni bir atölye açar, kullanan onun admini olur. */
+/** README'deki gibi: atölyesi boş davet yeni bir atölye açar, kullanan onun sahibi olur. */
 async function openWorkshop(email: string, workshop: string): Promise<User> {
   sql(`insert into public.invites (email, full_name, role, code, workshop_name)
        values ('${email}', 'Sorumlu', 'manager', 'ILKKOD99', '${workshop}')`);
@@ -527,6 +527,21 @@ test('tanıma sınırı aynı anda gelen isteklerle aşılamaz', async () => {
   sql('update public.workshops set monthly_photos = 1500');
 });
 
+test('geçmişte alırken de bırakırken de fotoğrafın tamamı durur', async () => {
+  const n = name('Gönye');
+  const [tam, kesik, donus] = [await photo(ali), await photo(ali), await photo(ali)];
+  const { error } = await ali.db.rpc('take_tools', { p_photo_path: tam, p_due_at: soon(),
+    p_items: [{ kind: 'new_type', name: n, category: 'Ölçüm', photo_path: kesik }] });
+  assert.equal(error, null);
+  const [u] = await units(ali, n);
+  assert.equal(u.photo_path, kesik);
+  await ali.db.rpc('return_tools', { p_loan_ids: [u.loan_id], p_photo_path: donus });
+  const { data } = await ali.db.from('tool_events').select('kind, photo_path')
+    .eq('tool_id', u.tool_id).in('kind', ['taken', 'returned']).order('id');
+  assert.deepEqual(data, [
+    { kind: 'taken', photo_path: tam }, { kind: 'returned', photo_path: donus }]);
+});
+
 test('ana fotoğraf en son çekilenden yenilenir, parça yoksa eskisi kalır', async () => {
   const n = name('Rende');
   const [ilk, ikinci, son] = [await photo(ali), await photo(ali), await photo(ali)];
@@ -548,9 +563,9 @@ test('ana fotoğraf en son çekilenden yenilenir, parça yoksa eskisi kalır', a
   assert.equal(await main(), son);
 });
 
-test('rol, hesap ve şifre yalnızca adminde; diğer sorumlu yalnızca kullanıcı davet eder', async () => {
+test('rol, hesap ve şifre yalnızca atölye sahibinde; sorumlu yalnızca kullanıcı davet eder', async () => {
   const admins = async () => (await boss.db.from('profiles').select('id').eq('is_admin', true)).data;
-  assert.deepEqual(await admins(), [{ id: boss.id }]); // İlk sorumlu kendiliğinden admin olur.
+  assert.deepEqual(await admins(), [{ id: boss.id }]); // Atölyeyi açan, sahibi olur.
 
   const email = `usta-${run}@example.com`;
   const { data: code } = await boss.db.rpc('create_invite',
@@ -633,7 +648,7 @@ test('atölyeler birbirini görmez, birbirinin kaydına dokunamaz', async () => 
   }
   assert.deepEqual((await komsu.db.from('workshops').select('name')).data, [{ name: `Komşu ${run}` }]);
 
-  // Komşunun admini, bizim kayıtların kimliklerini bilse bile hiçbir işlem yapamaz.
+  // Komşu atölyenin sahibi, bizim kayıtların kimliklerini bilse bile hiçbir işlem yapamaz.
   const before = sql(`select md5(string_agg(t::text, '' order by t.id)) from public.tools t`)
     + sql(`select md5(string_agg(l::text, '' order by l.id)) from public.loans l`)
     + sql(`select md5(string_agg(p::text, '' order by p.id)) from public.profiles p`)
@@ -703,7 +718,7 @@ test('atölyeler birbirini görmez, birbirinin kaydına dokunamaz', async () => 
   /loans_tool_id_fkey/);
 });
 
-test('atölye açma kapalıyken davetsiz açılmaz, açıkken açan kişi admin olur', async () => {
+test('atölye açma kapalıyken davetsiz açılmaz, açıkken açan kişi sahibi olur', async () => {
   const open = (who: string) => anon().auth.signUp({
     email: `${who}-${run}@example.com`, password: 'atolye-1234',
     options: { data: { workshop_name: '  Demir Atölyesi ', full_name: 'Kurucu Kişi' } },

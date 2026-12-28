@@ -6,7 +6,7 @@ Atölyedeki kayıtlı aletlerin kaybolmasını önlemek. Her aletin o anda kimde
 ## Kararlar
 - Mobil uygulama, Android ve iOS. Atölyede internet var, uygulama çevrimiçi çalışır.
 - Mağazalarda yayınlanacak, birden çok atölye kullanacak. Atölyeler birbirini görmez. **Yalnızca atölye sahibi öder**, ekibi ücretsiz kullanır.
-- İki rol: **kullanıcı** (alır, bırakır) ve **sorumlu** (ayrıca listeyi ve kişileri yönetir). Kişileri sorumlu davet eder. Sorumlulardan biri **admin** olur; sorumlu atamak, hesap kapatmak ve geçici şifre vermek yalnızca onda.
+- Üç rol: **kullanıcı** (alır, bırakır), **sorumlu** (ayrıca listeyi yönetir, kişi davet eder) ve **atölye sahibi** (atölyeyi açan kişi; hepsini yapar, sorumlu atamak, hesap kapatmak, geçici şifre vermek ve atölyenin adı yalnızca onda). Veritabanında sahip, `role = 'manager'` ve `is_admin` olan kişidir.
 - Aletler fotoğraftan Claude API ile tanınır. En iyi tanıyan Opus modeli kullanılır.
 - **Önceden girilen alet listesi yok.** Liste, ekip alet aldıkça oluşur; her alet fotoğraftan kesilip adıyla kaydedilir.
 - Aynı aletten birden fazla olabilir, her birine numara verilir.

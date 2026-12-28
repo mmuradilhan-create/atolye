@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-native';
 import {
@@ -24,11 +25,14 @@ export function PhotoViewer({ path, caption, onClose }: {
 }) {
   const insets = useSafeAreaInsets();
   const [url, setUrl] = useState<string | null>(null);
+  const [fullUrl, setFullUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     backend.photoUrl(path).then(
       (u) => live && setUrl(u), (e) => live && setError(toAppError(e).message));
+    // Tam boyu olmayan fotoğraf küçük haliyle kalır.
+    backend.fullPhotoUrl(path).then((u) => live && setFullUrl(u), () => undefined);
     return () => { live = false; };
   }, [path]);
 
@@ -80,7 +84,8 @@ export function PhotoViewer({ path, caption, onClose }: {
   return (
     <Modal visible animationType="fade" statusBarTranslucent navigationBarTranslucent
       onRequestClose={onClose}>
-      <GestureHandlerRootView style={styles.root}>
+      <StatusBar style="light" />
+      <GestureHandlerRootView style={[styles.root, { paddingTop: insets.top }]}>
         <GestureDetector gesture={gesture}>
           <View style={styles.area} collapsable={false}
             onLayout={(e) => {
@@ -91,9 +96,14 @@ export function PhotoViewer({ path, caption, onClose }: {
             {url && (
               <Animated.View style={[StyleSheet.absoluteFill, zoomed]}>
                 <Image source={{ uri: url, cacheKey: path }} style={StyleSheet.absoluteFill}
-                  contentFit="contain" accessibilityLabel={caption}
-                  // Yakınlaşınca ayrıntı görünsün diye ekrana göre küçültülmez.
-                  allowDownscaling={false} />
+                  contentFit="contain" accessibilityLabel={caption} />
+                {/* Orijinali inince küçüğün üstüne oturur; o zamana kadar ekran boş kalmaz. */}
+                {fullUrl && (
+                  <Image source={{ uri: fullUrl, cacheKey: `${path}#tam` }}
+                    style={StyleSheet.absoluteFill} contentFit="contain" accessible={false}
+                    // Yakınlaşınca ayrıntı görünsün diye ekrana göre küçültülmez.
+                    allowDownscaling={false} />
+                )}
               </Animated.View>
             )}
           </View>

@@ -24,6 +24,7 @@ function byPerson(list: LoanedUnit[]): LoanedUnit[][] {
 const open = (u: ToolUnit) => router.navigate({ pathname: '/tool/[id]', params: { id: u.toolId } });
 
 export default function Manager() {
+  const me = useMe();
   const { units, types, out, loading, error, refresh } = useTools();
   const [refreshing, setRefreshing] = useState(false);
   const late = out.filter(isLate);
@@ -54,6 +55,10 @@ export default function Manager() {
       )}
       <Button kind="plain" icon="account-group-outline" label="Kişiler ve davetler"
         onPress={() => router.navigate('/manage/people')} />
+      {me.isAdmin && (
+        <Button kind="plain" icon="cog-outline" label="Atölye ayarları"
+          onPress={() => router.navigate('/manage/workshop')} />
+      )}
       {loading && <Loading />}
       {!loading && !error && units.length === 0 && (
         <Empty icon="toolbox-outline" title="Henüz alet yok"

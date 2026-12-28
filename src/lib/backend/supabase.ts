@@ -8,6 +8,8 @@ import type { Box, Checked, EventKind, Me, Photo, Profile, Role, TakeItem, ToolE
 import type { Backend, NewWorkshop, Recognition, ReturnCheck, ReturnInput, TakeInput } from './types';
 
 const BUCKET = 'photos';
+/** Tam boy fotoğraf küçüğünün yanında durur; veritabanında yalnızca küçüğün yeri yazar. */
+const fullPath = (path: string) => path.replace(/\.jpg$/, '-tam.jpg');
 const PAGE = 1000;
 const URL_SECONDS = 3600;
 
@@ -216,10 +218,18 @@ export class SupabaseBackend implements Backend {
     const userId = data.session?.user.id;
     if (!userId) throw new AppError('not_member');
     const path = `${userId}/${new Date().toISOString().slice(0, 7)}/${randomUUID()}.jpg`;
-    await run(this.db.storage.from(BUCKET)
-      .upload(path, toBytes(photo.base64), { contentType: 'image/jpeg', cacheControl: '31536000' }));
+    await this.store(path, photo);
     return path;
   }
+
+  uploadFull(path: string, photo: Photo) { return this.store(fullPath(path), photo); }
+
+  private async store(path: string, photo: Photo) {
+    await run(this.db.storage.from(BUCKET)
+      .upload(path, toBytes(photo.base64), { contentType: 'image/jpeg', cacheControl: '31536000' }));
+  }
+
+  fullPhotoUrl(path: string) { return this.photoUrl(fullPath(path)); }
 
   /** Aynı anda istenen fotoğrafların süreli bağlantıları tek istekte alınır. */
   photoUrl(path: string): Promise<string> {

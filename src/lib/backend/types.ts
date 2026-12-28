@@ -35,7 +35,7 @@ export interface Backend {
   join(email: string, code: string, password: string): Promise<void>;
   /** Sunucu yeni atölye açmaya izin veriyor mu? */
   signupOpen(): Promise<boolean>;
-  /** Yeni atölye açar; açan kişi onun ilk sorumlusu ve admini olur. */
+  /** Yeni atölye açar; açan kişi onun sahibi olur. */
   openWorkshop(input: NewWorkshop): Promise<void>;
   signOut(): Promise<void>;
   changePassword(password: string): Promise<void>;
@@ -48,7 +48,11 @@ export interface Backend {
   /** Bırakma fotoğrafında hangi aletler görünüyor? Kaydı değiştirmez. */
   checkReturn(photo: Photo, loanIds: string[]): Promise<ReturnCheck>;
   uploadPhoto(photo: Photo): Promise<string>;
+  /** Yüklenmiş bir fotoğrafın yanına küçültülmemiş halini koyar. */
+  uploadFull(path: string, photo: Photo): Promise<void>;
   photoUrl(path: string): Promise<string>;
+  /** Küçültülmemiş hali. Yoksa (eski veya henüz yüklenmemiş fotoğraf) hata verir. */
+  fullPhotoUrl(path: string): Promise<string>;
 
   take(input: TakeInput): Promise<void>;
   giveBack(input: ReturnInput): Promise<void>;

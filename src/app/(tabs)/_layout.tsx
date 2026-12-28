@@ -38,7 +38,7 @@ export default function TabsLayout() {
         title: 'Aletler', tabBarIcon: tabIcon('toolbox', 'toolbox-outline'),
       }} />
       <Tabs.Screen name="manager" options={{
-        title: 'Sorumlu', href: me.role === 'manager' ? undefined : null,
+        title: 'Yönetim', href: me.role === 'manager' ? undefined : null,
         tabBarIcon: tabIcon('clipboard-check', 'clipboard-check-outline'),
       }} />
     </Tabs>

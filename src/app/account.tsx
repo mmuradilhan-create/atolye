@@ -9,7 +9,7 @@ import { color, space } from '@/theme';
 
 export default function Account() {
   const me = useMe();
-  const { signOut, refresh } = useSession();
+  const { signOut } = useSession();
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'done' | 'error'; text: string } | null>(null);
@@ -35,7 +35,6 @@ export default function Account() {
         <T tint={color.quiet}>{roleLabel(me)}</T>
         <T tint={color.quiet}>{me.workshop}</T>
       </Card>
-      {me.isAdmin && <WorkshopName current={me.workshop} onSaved={refresh} />}
       <Card style={{ gap: space.m }}>
         <Field label="Yeni şifre" value={password} onChangeText={setPassword} secureTextEntry
           autoCapitalize="none" autoComplete="new-password" hint="En az 8 karakter" />
@@ -44,33 +43,5 @@ export default function Account() {
       </Card>
       <Button kind="danger" icon="logout" label="Çıkış yap" onPress={signOut} />
     </Page>
-  );
-}
-
-function WorkshopName({ current, onSaved }: { current: string; onSaved: () => void }) {
-  const [name, setName] = useState(current);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: 'done' | 'error'; text: string } | null>(null);
-
-  const save = async () => {
-    setBusy(true);
-    setMessage(null);
-    try {
-      await backend.renameWorkshop(name);
-      setMessage({ tone: 'done', text: 'Atölyenin adı değişti.' });
-      onSaved();
-    } catch (e) {
-      setMessage({ tone: 'error', text: toAppError(e).message });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Card style={{ gap: space.m }}>
-      <Field label="Atölyenin adı" value={name} onChangeText={setName} maxLength={80} />
-      {message && <Notice {...message} />}
-      <Button kind="plain" label="Adı kaydet" busy={busy} onPress={save}
-        disabled={name.trim().length < 2 || name.trim() === current} />
-    </Card>
   );
 }

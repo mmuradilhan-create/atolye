@@ -46,8 +46,8 @@ Gerekenler: bir Supabase projesi ve bir Claude API anahtarı (Claude Console).
    ```
 
    E-posta küçük harf olmalı, kod 14 gün geçerlidir. Uygulamada "Davet kodum var" ile hesabını aç.
-   Bu davet yeni bir atölye açar, kullanan kişi de onun admini olur: sorumlu atamak, hesap kapatmak ve geçici şifre vermek yalnızca onun yetkisidir.
-   Diğer herkesi uygulamadaki Sorumlu sekmesinden davet et.
+   Bu davet yeni bir atölye açar, kullanan kişi de onun sahibi olur: sorumlu atamak, hesap kapatmak ve geçici şifre vermek yalnızca onun yetkisidir.
+   Diğer herkesi uygulamadaki Yönetim sekmesinden davet et.
 
 5. **Uygulama.** `.env.example` dosyasını `.env.local` adıyla kopyala. Proje adresini ve
    *publishable* anahtarı yaz. Gizli (*secret*) anahtarı buraya yazma: buradaki her şey telefona iner.
@@ -72,6 +72,8 @@ Anthropic'in modeller sayfasındadır. Model değiştirmek için ayarı yeniden 
 - Karar: en iyi tanıyan Opus modeli kullanılır, sağlayıcıdaki geçici saklama (30 gün) kabul edilmiştir.
 - Masrafın çoğu fotoğraftır; uygulama fotoğrafı bu yüzden küçültüp yollar (`src/lib/photo-size.ts`). Gerçek
   fotoğraflarda küçük boyut, üç kat büyüğüyle aynı sonucu verdi.
+- Kayıttan sonra küçültülmemiş hali de arkada yüklenir (`x.jpg` → `x-tam.jpg`, `src/lib/full-photos.ts`) ve
+  fotoğraf büyütülünce açılır. Claude'a gitmez. Depolamada asıl yeri bunlar kaplar.
 - Daha ucuz modele geçmeden önce benzer aletlerle bırakmayı dene: en ucuz model, geri gelmeyen aletlerin üçte
   birine "burada" dedi.
 - Gönderilenler: küçültülmüş fotoğraf ve kayıtlı alet adları. Kişi adı, e-posta ve konum gönderilmez.

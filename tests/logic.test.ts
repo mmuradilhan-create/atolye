@@ -45,13 +45,25 @@ const notifications = {
   async dismissNotificationAsync(id: string) { phone.presented.delete(id); },
   async dismissAllNotificationsAsync() { phone.presented.clear(); },
 };
-Object.assign(globalThis, { notifications });
+/** Tam boy fotoğraf sırası: diskte duranlar, yüklenenler ve depodan dönecek hata. */
+const full = { disk: null as string | null, sent: [] as string[], error: null as string | null };
+const storage = {
+  getItem: async () => full.disk, setItem: async (_: string, value: string) => { full.disk = value; },
+};
+const uploadFull = async (path: string) => {
+  if (full.error) throw new Error(full.error);
+  full.sent.push(path);
+};
+Object.assign(globalThis, { notifications, storage, uploadFull });
 const FAKES: Record<string, string> = {
   'expo-notifications': Object.keys(notifications)
     .map((name) => `export const ${name} = notifications.${name};`).join(''),
   'react-native': 'export const Platform = { OS: "android" }; export const AppState = {};',
   'expo-router': 'export const router = {}; export const usePathname = () => "/";',
   '@/lib/backend': 'export const backend = {};',
+  './backend': 'export const backend = { uploadFull };',
+  './photo': 'export const fullPhoto = async (raw) => raw;',
+  '@react-native-async-storage/async-storage': 'export default storage;',
   './session': 'export const useMe = () => ({});',
 };
 registerHooks({
@@ -70,6 +82,7 @@ registerHooks({
 });
 const { clearReminders, syncReminders } = await import('../src/lib/reminders.ts');
 const { refresher } = await import('../src/state/tools.tsx');
+const { keepFull, sendFullPhotos } = await import('../src/lib/full-photos.ts');
 
 let n = 0;
 const unit = (typeId: string, status: ToolStatus, holderId: string | null = null): ToolUnit => ({
@@ -340,4 +353,23 @@ test('liste yenilemede eski cevap yenisinin üstüne yazılmaz, geciken cevap bi
   } finally {
     mock.timers.reset();
   }
+});
+
+test('tam boy fotoğraf bağlantı kopunca bekler, başka hatada atlanır', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const raw = { uri: 'file:///a.jpg', width: 4000, height: 3000 };
+  const part = (path: string) => ({ path, box: null });
+  const waiting = () => (JSON.parse(full.disk!) as { path: string }[]).map((j) => j.path);
+
+  full.error = 'Network request failed';
+  await keepFull(raw, [part('1.jpg'), part('2.jpg')]);
+  assert.deepEqual([full.sent, waiting()], [[], ['1.jpg', '2.jpg']]);
+
+  full.error = null;
+  await sendFullPhotos();
+  assert.deepEqual([full.sent, waiting()], [['1.jpg', '2.jpg'], []]);
+
+  full.error = 'The resource already exists';
+  await keepFull(raw, [part('3.jpg')]);
+  assert.deepEqual([full.sent.length, waiting()], [2, []]);
 });

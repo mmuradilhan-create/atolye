@@ -3,9 +3,10 @@ import { createContext, use, useCallback, useMemo, useRef, useState, type ReactN
 
 import { backend } from '@/lib/backend';
 import { AppError, toAppError } from '@/lib/errors';
-import { cropPhoto, normalizePhoto, type RawPhoto } from '@/lib/photo';
+import { keepFull } from '@/lib/full-photos';
+import { cropPhotos, normalizePhoto, type RawPhoto } from '@/lib/photo';
 import { findType, splitSize, toTakeItem, type DraftItem, type PlannedItem } from '@/lib/plan';
-import type { Photo } from '@/lib/types';
+import type { Box, Photo } from '@/lib/types';
 import { useTools } from './tools';
 
 /** Tanıma bu sürede bitmezse kişi bekletilmez. */
@@ -42,7 +43,7 @@ export function useDraft(): Draft {
 type Work = {
   raw: RawPhoto | null;
   photo: Photo | null;
-  crops: Map<string, Photo>;
+  crops: Map<string, { photo: Photo; box: Box }>;
   /** Yüklenenlerin depodaki yeri; kaydetme yarıda kalırsa ikinci denemede baştan yüklenmez. */
   paths: Map<Photo, string>;
   recognitionId: string | null;
@@ -63,13 +64,21 @@ async function send(work: Work, planned: PlannedItem[], dueAt: Date) {
     upload(photo),
     ...planned.map(({ item }) => {
       const crop = work.crops.get(item.key);
-      return crop ? upload(crop) : null;
+      return crop ? upload(crop.photo) : null;
     }),
   ]);
   await backend.take({
     photoPath: photoPath!, dueAt, recognitionId: work.recognitionId,
     items: planned.map((p, i) => toTakeItem(p, paths[i])),
   });
+  void keepFull(work.raw, [
+    { path: photoPath!, box: null },
+    ...planned.flatMap(({ item }, i) => {
+      const box = work.crops.get(item.key)?.box;
+      const path = paths[i];
+      return box && path ? [{ path, box }] : [];
+    }),
+  ]);
 }
 
 /** Alış sırasındaki taslak. Kaydet'e basılana kadar hiçbir fotoğraf sunucuda saklanmaz. */
@@ -102,18 +111,18 @@ export function DraftProvider({ children }: { children: ReactNode }) {
       ]);
       if (stale()) return;
       current.recognitionId = result.recognitionId;
-      const drafts = await Promise.all(result.tools.map(async (t): Promise<DraftItem> => {
+      const crops = await cropPhotos(raw, result.tools.map((t) => t.box));
+      const drafts = result.tools.map((t, i): DraftItem => {
         const key = randomUUID();
-        // Biri kesilemezse ötekiler yanmasın; o alet resimsiz devam eder.
-        const crop = await cropPhoto(raw, t.box).catch((e) => { toAppError(e); return null; });
-        if (crop) current.crops.set(key, crop);
+        const crop = crops[i];
+        if (crop) current.crops.set(key, { photo: crop, box: t.box });
         const known = t.typeId ? t : findType(t.name, t.size, types);
         const { name, size } = known ?? splitSize(t.name, t.size);
         return {
           key, name, size, category: (known ?? t).category, typeId: known?.typeId ?? null,
           sure: t.sure, cropUri: crop?.uri ?? null, choice: null,
         };
-      }));
+      });
       if (stale()) return;
       setItems(drafts);
       if (drafts.length === 0) {

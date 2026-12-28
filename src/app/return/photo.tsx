@@ -8,7 +8,8 @@ import { Button, Card, Choice, Empty, Icon, Notice, Page, T } from '@/components
 import { backend } from '@/lib/backend';
 import type { ReturnCheck } from '@/lib/backend/types';
 import { AppError, toAppError } from '@/lib/errors';
-import { cropPhoto, normalizePhoto, type RawPhoto } from '@/lib/photo';
+import { keepFull } from '@/lib/full-photos';
+import { cropPhotos, normalizePhoto, type RawPhoto } from '@/lib/photo';
 import { fullName } from '@/lib/tools';
 import type { Checked, LoanedUnit, Photo } from '@/lib/types';
 import { useMe } from '@/state/session';
@@ -114,17 +115,21 @@ export default function ReturnPhoto() {
     }
     try {
       const crops: Record<string, string> = {};
+      const seen = returning.flatMap(({ loanId }) => {
+        const box = found.get(loanId)?.box;
+        return box ? [{ loanId, box }] : [];
+      });
+      const cut = await cropPhotos(shot.raw, seen.map((s) => s.box));
       const [photoPath] = await Promise.all([
         shot.sent.then(async (p) => {
           const path = uploaded.current.get(p) ?? await backend.uploadPhoto(p);
           uploaded.current.set(p, path);
           return path;
         }),
-        ...returning.map(async ({ loanId }) => {
-          const box = found.get(loanId)?.box;
-          if (!box) return;
+        ...seen.map(async ({ loanId }, i) => {
+          const crop = cut[i];
           try {
-            crops[loanId] = await backend.uploadPhoto(await cropPhoto(shot.raw, box));
+            if (crop) crops[loanId] = await backend.uploadPhoto(crop);
           } catch (e) {
             toAppError(e); // Kesilen parça olmasa da bırakma sürer, alet eski fotoğrafında kalır.
           }
@@ -134,6 +139,10 @@ export default function ReturnPhoto() {
         loanIds: returning.map((u) => u.loanId), photoPath, crops,
         checkId: typeof check === 'object' ? check.checkId : null,
       });
+      void keepFull(shot.raw, [
+        { path: photoPath, box: null },
+        ...seen.flatMap(({ loanId, box }) => (crops[loanId] ? [{ path: crops[loanId], box }] : [])),
+      ]);
       await refresh();
       const rest = kept.length ? ` ${names(kept)} hâlâ ${own ? 'sende' : 'dışarıda'}.` : '';
       router.dismissTo({

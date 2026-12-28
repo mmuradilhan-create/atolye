@@ -7,6 +7,7 @@ import { AppState } from 'react-native';
 import { backend } from '@/lib/backend';
 import { when } from '@/lib/dates';
 import { AppError, toAppError } from '@/lib/errors';
+import { sendFullPhotos } from '@/lib/full-photos';
 import { onReminderTap, syncReminders } from '@/lib/reminders';
 import { groupTypes, loaned } from '@/lib/tools';
 import type { LoanedUnit, ToolType, ToolUnit } from '@/lib/types';
@@ -75,7 +76,10 @@ export function ToolsProvider({ children }: { children: ReactNode }) {
   const [remindersOff, setRemindersOff] = useState(false);
   const [refresh] = useState(() => refresher(
     () => backend.units(),
-    (units, at) => setState({ units, at, error: null }),
+    (units, at) => {
+      setState({ units, at, error: null });
+      void sendFullPhotos(); // Sunucuya ulaşıldı; bağlantı koptuğu için bekleyen varsa sürsün.
+    },
     (e) => setState((s) => ({ ...s, error: toAppError(e).message })),
   ));
 

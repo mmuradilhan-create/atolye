@@ -123,39 +123,34 @@ export default function Tool() {
         <View style={{ flex: 1, gap: 2 }}>
           <T v="title">{fullName(unit)}</T>
           <T tint={color.quiet}>{many ? `${unit.category}, numara ${unit.unitNo}` : unit.category}</T>
+          {unit.status !== 'out' && (
+            <View style={styles.status}>
+              <Icon name={STATUS[unit.status].icon} size={22} tint={STATUS[unit.status].tint} />
+              <T v="strong" tint={STATUS[unit.status].tint}>{STATUS[unit.status].text}</T>
+            </View>
+          )}
         </View>
       </View>
       {error && <Notice tone="error" text={error} />}
-      <Card style={{ gap: space.m }}>
-        {loan && left ? (
-          <View style={{ gap: space.xs }}>
-            {!mine && <T v="small" tint={color.quiet}>Şu an bu kişide</T>}
-            <T v="heading">{mine ? 'Sende' : loan.holderName}</T>
-            <T v="strong" tint={URGENCY[left.urgency]}>{left.text}</T>
-            <T>{`Dönüş: ${when(loan.dueAt)}`}</T>
-            <T v="small" tint={color.quiet}>{`Alındı: ${when(loan.takenAt)}`}</T>
-          </View>
-        ) : unit.status !== 'out' && (
-          <>
-            <View style={styles.status}>
-              <Icon name={STATUS[unit.status].icon} tint={STATUS[unit.status].tint} />
-              <T v="heading" tint={STATUS[unit.status].tint}>{STATUS[unit.status].text}</T>
-            </View>
-            {events ? <LastSeen events={events} status={unit.status} onPhoto={enlarge} />
-              : !historyError && <Loading />}
-          </>
-        )}
-        {loan && !canAct && (
-          <T v="small" tint={color.quiet}>
-            Aleti ondan aldıysan Al ile fotoğrafını çek, kayıt sana geçer.
-          </T>
-        )}
-        {problem && !manager && (
-          <T v="small" tint={color.quiet}>
-            {`${unit.status === 'lost' ? 'Bulduysan' : 'Onarıldıysa'} sorumluya söyle, yeniden kullanıma o açar.`}
-          </T>
-        )}
-      </Card>
+      {loan && left && (
+        <Card style={{ gap: space.xs }}>
+          {!mine && <T v="small" tint={color.quiet}>Şu an bu kişide</T>}
+          <T v="heading">{mine ? 'Sende' : loan.holderName}</T>
+          <T v="strong" tint={URGENCY[left.urgency]}>{left.text}</T>
+          <T>{`Dönüş: ${when(loan.dueAt)}`}</T>
+          <T v="small" tint={color.quiet}>{`Alındı: ${when(loan.takenAt)}`}</T>
+          {!canAct && (
+            <T v="small" tint={color.quiet}>
+              Aleti ondan aldıysan Al ile fotoğrafını çek, kayıt sana geçer.
+            </T>
+          )}
+        </Card>
+      )}
+      {problem && !manager && (
+        <T tint={color.quiet}>
+          {`${unit.status === 'lost' ? 'Bulduysan' : 'Onarıldıysa'} sorumluya söyle, yeniden kullanıma o açar.`}
+        </T>
+      )}
 
       {canAct && (
         <View style={styles.pair}>
@@ -205,66 +200,14 @@ export default function Tool() {
 
 type OnPhoto = (path: string, caption: string) => void;
 
-/** Alet kimsede değilken: sorun bildirildiyse kim ne demiş, en son kim nereye bırakmış. */
-function LastSeen({ events, status, onPhoto }: {
-  events: ToolEvent[]; status: ToolStatus; onPhoto: OnPhoto;
-}) {
-  const reported = events.find((e) => e.kind === status);
-  const index = events.findIndex((e) => isTaking(e) || e.kind === 'returned'
-    // Yeniden kullanıma açılan alet artık eski bırakıldığı yerde olmayabilir.
-    || (status === 'available' && e.kind === 'restored'));
-  const last = index < 0 ? null : events[index];
-  return (
-    <>
-      {reported && (
-        <View>
-          <T>{`${sentence(reported)}, ${when(reported.createdAt)}`}</T>
-          {reported.note && <T>{`Not: ${reported.note}`}</T>}
-        </View>
-      )}
-      {last?.kind === 'returned' ? (
-        <Place event={last} takenBy={takenBy(events, index)} onPhoto={onPhoto} />
-      ) : last?.kind === 'restored' ? (
-        <T>{`${sentence(last)}, ${when(last.createdAt)}`}</T>
-      // Atölyedeki aletin son izi "aldı" ise geçmiş henüz yenilenmemiştir, yanlış iz gösterme.
-      ) : last && status !== 'available' ? (
-        <T>{`En son ${sentence(last)}, ${when(last.createdAt)}`}</T>
-      ) : null}
-    </>
-  );
-}
-
-function Place({ event: e, takenBy: holder, onPhoto }: {
-  event: ToolEvent; takenBy: string | null; onPhoto: OnPhoto;
-}) {
-  const photo = e.photoPath;
-  const caption = `${sentence(e)}, ${when(e.createdAt)}`;
-  return (
-    <>
-      <View style={styles.place}>
-        {photo && (
-          <PhotoButton label="Bırakıldığı yer" onPress={() => onPhoto(photo, caption)}>
-            <ToolPhoto path={photo} size={PHOTO} />
-          </PhotoButton>
-        )}
-        <View style={{ flex: 1, gap: 2 }}>
-          {photo && <T v="strong">En son buraya bırakıldı</T>}
-          <T v="small">{caption}</T>
-          {holder && <T v="small">{`Aleti alan: ${holder}`}</T>}
-        </View>
-      </View>
-      {e.note && <Warning text={e.note} />}
-    </>
-  );
-}
-
 function EventRow({ event: e, takenBy: holder, onPhoto }: {
   event: ToolEvent; takenBy: string | null; onPhoto: OnPhoto;
 }) {
   const { icon, tint } = EVENT[e.kind];
   const minor = e.kind === 'added' || e.kind === 'extended';
   const due = e.dueAt && `${e.kind === 'extended' ? 'Yeni dönüş' : 'Dönüş'}: ${when(e.dueAt)}`;
-  const photo = e.photoPath;
+  // İlk alışla aynı fotoğraf; hemen üstündeki satırda zaten duruyor.
+  const photo = e.kind === 'added' ? null : e.photoPath;
   return (
     <View style={styles.event}>
       <Icon name={icon} tint={tint} />
@@ -312,9 +255,8 @@ function PhotoButton({ label, small = false, onPress, children }: {
 
 const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: space.s },
-  status: { flexDirection: 'row', alignItems: 'center', gap: space.s },
+  status: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.xs },
   head: { flexDirection: 'row', gap: space.m, alignItems: 'center' },
-  place: { flexDirection: 'row', gap: space.m, alignItems: 'flex-start' },
   event: { flexDirection: 'row', gap: space.m, alignItems: 'flex-start' },
   badge: {
     position: 'absolute', right: space.xs, bottom: space.xs, padding: space.xs,

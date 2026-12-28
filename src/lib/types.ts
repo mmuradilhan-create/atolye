@@ -3,7 +3,7 @@ export type ToolStatus = 'available' | 'out' | 'lost' | 'broken';
 
 export type Profile = {
   id: string; fullName: string; role: Role; active: boolean;
-  /** Sorumlu atayan, hesap kapatan ve geçici şifre veren sorumlu. */
+  /** Atölye sahibi: sorumlunun yaptıklarına ek olarak sorumlu atar, hesap kapatır, şifre verir. */
   isAdmin: boolean;
 };
 /** Giriş yapan kişi. */

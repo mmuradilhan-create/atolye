@@ -73,6 +73,9 @@ function Screens() {
         <Stack.Screen name="manage/people" options={{ title: 'Kişiler' }} />
         <Stack.Screen name="manage/type" options={{ title: 'Aleti düzenle' }} />
       </Stack.Protected>
+      <Stack.Protected guard={!!me?.isAdmin}>
+        <Stack.Screen name="manage/workshop" options={{ title: 'Atölye ayarları' }} />
+      </Stack.Protected>
     </Stack>
   );
 }

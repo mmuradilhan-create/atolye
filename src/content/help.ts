@@ -12,7 +12,7 @@ export type HelpItem = {
   button?: 'settings' | 'update';
 };
 
-/** manager: yalnızca sorumlu görür. */
+/** manager: yalnızca sorumlu ve atölye sahibi görür. */
 export type HelpGroup = { title: string; manager?: true; items: HelpItem[] };
 
 export const HELP: HelpGroup[] = [
@@ -39,7 +39,7 @@ export const HELP: HelpGroup[] = [
           '*Fotoğraf çek* düğmesine bas, aletleri yerindeyken çek.',
           'Uygulama aletleri fotoğrafta arar. Eksik yoksa *Bıraktım* düğmesine bas.',
         ],
-        note: 'Bu fotoğraf saklanır. Alet sonradan bulunamazsa ekranını aç: en son kimin, ne zaman, nereye bıraktığı en üstte görünür. Fotoğrafa dokununca büyür.',
+        note: 'Bu fotoğraf saklanır. Alet sonradan bulunamazsa ekranını aç: *Geçmiş* bölümünün ilk satırında en son kimin, ne zaman, nereye bıraktığı görünür. Fotoğrafa dokununca büyür, iki parmakla yakınlaşır.',
       },
       {
         title: 'İşim uzadı, süreyi nasıl uzatırım?',
@@ -165,7 +165,7 @@ export const HELP: HelpGroup[] = [
       {
         title: 'Şifremi unuttum ya da değiştireceğim',
         points: [
-          { title: 'Unuttuysan', text: 'Adminden geçici şifre iste ve onunla gir.' },
+          { title: 'Unuttuysan', text: 'Atölye sahibinden geçici şifre iste ve onunla gir.' },
           { title: 'Değiştirmek için', text: '*Bendekiler* ekranında sağ üstteki kişi simgesine bas. Yeni şifreni yaz ve *Şifreyi değiştir* düğmesine bas.' },
         ],
       },
@@ -184,17 +184,17 @@ export const HELP: HelpGroup[] = [
         note: 'Fotoğraf çekerken kadraja insan girmemesine dikkat et.',
       },
       {
-        title: 'Sorumlu ne yapar, admin ne yapar?',
+        title: 'Sorumlu ne yapar, atölye sahibi ne yapar?',
         points: [
           { title: 'Herkes', text: 'Alır, bırakır, kendi süresini uzatır, kayıp veya bozuk aleti bildirir.' },
           { title: 'Sorumlu', text: 'Ayrıca gecikenleri izler, ekibe kişi davet eder, alet kayıtlarını düzeltir, başkasının üstündeki aleti geri alır, kayıp veya bozuk aleti yeniden kullanıma açar.' },
-          { title: 'Admin', text: 'Sorumlulardan biridir. Geçici şifre vermeyi, sorumlu atamayı, hesap kapatmayı ve atölyenin adını değiştirmeyi yalnızca o yapar.' },
+          { title: 'Atölye sahibi', text: 'Atölyeyi uygulamada açan kişidir. Sorumlunun yaptığı her şeyi yapar. Sorumluları o seçer, geçici şifreyi o verir, hesabı o kapatır, atölyenin adını o değiştirir.' },
         ],
       },
     ],
   },
   {
-    title: 'Sorumlu için',
+    title: 'Yönetim',
     manager: true,
     items: [
       {
@@ -203,12 +203,12 @@ export const HELP: HelpGroup[] = [
       },
       {
         title: 'Aletini getirmeyeni nasıl uyarırım?',
-        lead: '*Sorumlu* sekmesinde gecikenler kişi kişi en üstte durur. Kişinin yanındaki *Hatırlat* düğmesi hazır bir mesaj açar, istediğin uygulamayla gönderirsin.',
+        lead: '*Yönetim* sekmesinde gecikenler kişi kişi en üstte durur. Kişinin yanındaki *Hatırlat* düğmesi hazır bir mesaj açar, istediğin uygulamayla gönderirsin.',
       },
       {
         title: 'Ekibe kişi nasıl eklenir?',
         steps: [
-          '*Sorumlu* sekmesinde *Kişiler ve davetler*, sonra *Kişi davet et* düğmesine bas.',
+          '*Yönetim* sekmesinde *Kişiler ve davetler*, sonra *Kişi davet et* düğmesine bas.',
           'Adını ve e-postasını yaz, *Davet kodu oluştur* düğmesine bas.',
           '*Paylaş* ile kodu ve indirme bağlantısını gönder.',
           'Kişi uygulamada *Davet kodum var* yazısına basar ve kendi şifresini belirler.',
@@ -216,7 +216,7 @@ export const HELP: HelpGroup[] = [
       },
       {
         title: 'Başkasının üstündeki alet geri geldi',
-        lead: '*Sorumlu* sekmesinde alete dokun ve *Geri alındı* düğmesine bas. O kişide başka aletler de varsa geri gelenleri seç. Fotoğrafı çek, sonra *Geri alındı* düğmesine bas.',
+        lead: '*Yönetim* sekmesinde alete dokun ve *Geri alındı* düğmesine bas. O kişide başka aletler de varsa geri gelenleri seç. Fotoğrafı çek, sonra *Geri alındı* düğmesine bas.',
       },
       {
         title: 'Alet kaydı yanlış',
@@ -233,12 +233,12 @@ export const HELP: HelpGroup[] = [
       },
       {
         title: 'Geçici şifre, sorumlu atama, hesap kapatma, atölyenin adı',
-        lead: 'Bunları yalnızca admin yapar. *Kişiler ve davetler* ekranında kişinin yanındaki *Düzenle* düğmesine bas.',
+        lead: 'Bunları yalnızca atölye sahibi yapar. İlk üçü için *Kişiler ve davetler* ekranında kişinin yanındaki *Düzenle* düğmesine bas.',
         points: [
           { title: 'Geçici şifre ver', text: 'Çıkan şifreyi kişiye ilet, bir daha gösterilmez.' },
-          { title: 'Sorumlu yap', text: 'Kişinin ekranında Sorumlu sekmesi açılır.' },
+          { title: 'Sorumlu yap', text: 'Kişinin ekranında *Yönetim* sekmesi açılır.' },
           { title: 'Hesabı kapat', text: 'Kişi artık giremez, geçmişi durur. Üstünde alet varsa önce geri alınmalı.' },
-          { title: 'Atölyenin adı', text: '*Bendekiler* ekranında sağ üstteki kişi simgesine bas, adı yazıp *Adı kaydet* düğmesine bas.' },
+          { title: 'Atölyenin adı', text: '*Yönetim* sekmesinde *Atölye ayarları* düğmesine bas, adı yazıp *Adı kaydet* düğmesine bas.' },
         ],
       },
     ],
