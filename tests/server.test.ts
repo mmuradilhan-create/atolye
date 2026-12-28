@@ -473,7 +473,7 @@ test('bırakma kontrolü: görünmeyen alet söylenir, yine de bırakılırsa ge
   assert.equal((await back(ids, data.checkId)).error, null);
   const note = async (n: string) => {
     const { data: rows } = await ali.db.from('tool_events').select('note')
-      .eq('tool_id', (await units(ali, n))[0].tool_id).eq('kind', 'returned');
+      .eq('tool_id', (await units(ali, n))[0].tool_id).eq('kind', 'returned').order('id');
     return rows!.map((r) => r.note);
   };
   assert.deepEqual(await note(yok), ['Bırakma fotoğrafında görünmüyordu']);
