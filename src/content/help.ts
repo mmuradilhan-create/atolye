@@ -48,7 +48,8 @@ export const HELP: HelpGroup[] = [
       },
       {
         title: 'Aradığım alet kimde?',
-        lead: '*Aletler* sekmesinde adını yaz ya da üstteki kategorilerden seç. Kimde olduğunu ve ne zaman geleceğini görürsün.',
+        lead: '*Aletler* sekmesinde adını, ölçüsünü ya da alan kişinin adını yaz. Kimde olduğunu ve ne zaman geleceğini listede görürsün.',
+        note: 'Üstteki düğmeler listeyi daraltır: kategoriler, *Atölyede*, *Dışarıda*, *Geciken*, *Kayıp*, *Bozuk*. *Hepsi* seçimi kaldırır.',
       },
     ],
   },
@@ -131,6 +132,7 @@ export const HELP: HelpGroup[] = [
       {
         title: 'İnternet yokken çalışır mı?',
         lead: 'Hayır. Almak ve bırakmak için internet gerekir. Bulunduğun ekranı kapatma, bağlantı gelince yeniden dene.',
+        note: 'Bağlantı koparsa son bilinen liste ve saati görünür. Bağlantı gelince liste kendiliğinden yenilenir.',
       },
     ],
   },
@@ -160,7 +162,7 @@ export const HELP: HelpGroup[] = [
       },
       {
         title: 'Fotoğrafları kim görür?',
-        lead: 'Kayıtlar ve fotoğraflar atölyenin kendi kapalı hesabında durur. Yalnızca davet edilen ekip üyeleri görebilir.',
+        lead: 'Yalnızca senin atölyendeki kişiler. Başka atölyeler ne kayıtlarını ne fotoğraflarını görebilir.',
         points: [
           { text: 'Alırken ve bırakırken çekilen fotoğrafların küçültülmüş hali, aletlerin tanınması için Claude adlı yapay zekâya gönderilir. Yanında yalnızca kayıtlı alet adları gider; kişi adı, e-posta ve konum bilgisi gitmez.' },
           { text: 'Fotoğraf orada en fazla 30 gün geçici olarak saklanabilir. Kötüye kullanım şüphesi ve yasal zorunluluk bunun istisnasıdır.' },
@@ -171,8 +173,8 @@ export const HELP: HelpGroup[] = [
         title: 'Sorumlu ne yapar, admin ne yapar?',
         points: [
           { title: 'Herkes', text: 'Alır, bırakır, kendi süresini uzatır, kayıp veya bozuk aleti bildirir.' },
-          { title: 'Sorumlu', text: 'Ayrıca ekibe kişi davet eder, alet kayıtlarını düzeltir, başkasının üstündeki aleti geri alır, kayıp veya bozuk aleti yeniden kullanıma açar.' },
-          { title: 'Admin', text: 'Sorumlulardan biridir. Geçici şifre vermeyi, sorumlu atamayı ve hesap kapatmayı yalnızca o yapar.' },
+          { title: 'Sorumlu', text: 'Ayrıca gecikenleri izler, ekibe kişi davet eder, alet kayıtlarını düzeltir, başkasının üstündeki aleti geri alır, kayıp veya bozuk aleti yeniden kullanıma açar.' },
+          { title: 'Admin', text: 'Sorumlulardan biridir. Geçici şifre vermeyi, sorumlu atamayı, hesap kapatmayı ve atölyenin adını değiştirmeyi yalnızca o yapar.' },
         ],
       },
     ],
@@ -184,6 +186,10 @@ export const HELP: HelpGroup[] = [
       {
         title: 'Aletleri önceden listeye girmem gerekir mi?',
         lead: 'Hayır. Liste, ekip alet aldıkça kendiliğinden oluşur.',
+      },
+      {
+        title: 'Aletini getirmeyeni nasıl uyarırım?',
+        lead: '*Sorumlu* sekmesinde gecikenler kişi kişi en üstte durur. Kişinin yanındaki *Hatırlat* düğmesi hazır bir mesaj açar, istediğin uygulamayla gönderirsin.',
       },
       {
         title: 'Ekibe kişi nasıl eklenir?',
@@ -203,7 +209,7 @@ export const HELP: HelpGroup[] = [
         lead: '*Aletler* sekmesinde aleti aç ve *Kaydı düzenle* düğmesine bas.',
         points: [
           { title: 'Adı yanlışsa', text: 'Düzelt ve *Değişiklikleri kaydet* düğmesine bas.' },
-          { title: 'Aynı alet iki adla kayıtlıysa', text: '*Başka kayıtla birleştir* bölümünde öteki kaydı seç, *Birleştir* düğmesine bas.' },
+          { title: 'Aynı alet iki adla kayıtlıysa', text: '*Başka kayıtla birleştir* bölümünde öteki kaydı ve kalacak adı seç, *Birleştir* düğmesine bas. Fotoğraflar ve geçmiş silinmez. Fazla görünen tane varsa kaldır.' },
           { title: 'Kayıt fazlaysa', text: '*Kaldır* düğmesine bas. Alet dışarıdaysa önce geri alınmalı.' },
         ],
       },
@@ -212,12 +218,13 @@ export const HELP: HelpGroup[] = [
         lead: 'Aleti aç ve *Bulundu, kullanıma aç* ya da *Onarıldı, kullanıma aç* düğmesine bas.',
       },
       {
-        title: 'Geçici şifre, sorumlu atama, hesap kapatma',
+        title: 'Geçici şifre, sorumlu atama, hesap kapatma, atölyenin adı',
         lead: 'Bunları yalnızca admin yapar. *Kişiler ve davetler* ekranında kişinin yanındaki *Düzenle* düğmesine bas.',
         points: [
           { title: 'Geçici şifre ver', text: 'Çıkan şifreyi kişiye ilet, bir daha gösterilmez.' },
           { title: 'Sorumlu yap', text: 'Kişinin ekranında Sorumlu sekmesi açılır.' },
           { title: 'Hesabı kapat', text: 'Kişi artık giremez, geçmişi durur. Üstünde alet varsa önce geri alınmalı.' },
+          { title: 'Atölyenin adı', text: '*Bendekiler* ekranında sağ üstteki kişi simgesine bas, adı yazıp *Adı kaydet* düğmesine bas.' },
         ],
       },
     ],
