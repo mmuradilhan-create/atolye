@@ -1,22 +1,31 @@
 import { router, Tabs, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { HeaderButton, HeaderButtons } from '@/components/header-button';
+import { Initial } from '@/components/initial';
+import { MoreButton } from '@/components/more-button';
+import { TwoShots } from '@/components/photo-examples';
 import { ShoppingList } from '@/components/shopping-list';
 import { ToolRow } from '@/components/tool-row';
-import { Button, Card, Empty, Icon, Loading, Notice, Page, T } from '@/components/ui';
+import { Button, Card, Icon, Loading, Notice, Page, T } from '@/components/ui';
 import { URGENCY } from '@/components/unit-row';
 import { backend } from '@/lib/backend';
 import { remaining, when } from '@/lib/dates';
 import { fullName } from '@/lib/tools';
-import type { LoanedUnit, PhotoUsage, ShoppingItem, ToolUnit } from '@/lib/types';
+import type { LoanedUnit, PhotoUsage, ShoppingItem, Summary, ToolUnit } from '@/lib/types';
 import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
 import { color, space } from '@/theme';
 
 /** Gecikeni olan kişinin önce bu kadar aleti görünür, gerisi istenince açılır. Gecikenler hep görünür. */
 const SHOWN = 2;
+/** Gecikeni olmayanların önce bu kadarı görünür; kayıplar ve alınacaklar çok aşağıda kalmasın. */
+const PEOPLE_SHOWN = 5;
+/** Dışarıda bu kadar veya daha az alet varken herkesin aletleri dokunmadan görünür. */
+const FEW_OUT = 5;
+/** Özet satırındaki dönem; Özet ekranı da bununla açılır. */
+const SUMMARY_DAYS = 30;
 /** Otomatik tanıma hakkının bu kadarı kullanılınca haber verilir. */
 const USAGE_WARNING = 0.8;
 
@@ -39,12 +48,23 @@ export default function Manager() {
   const [refreshing, setRefreshing] = useState(false);
   const [shopping, setShopping] = useState<ShoppingItem[]>([]);
   const [usage, setUsage] = useState<PhotoUsage | null>(null);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [allPeople, setAllPeople] = useState(false);
+  /** Ekipte veya bekleyen davetlerde başkası var mı? null: henüz bilinmiyor. */
+  const [team, setTeam] = useState<boolean | null>(null);
+  const hasTeam = useRef(false);
   const reload = useCallback(async () => {
     // Okunamazsa eski hali kalır; sebebini alet listesinin hatası zaten söylüyor.
     await Promise.all([
       refresh(),
       backend.shopping().then(setShopping, () => undefined),
       backend.photoUsage().then(setUsage, () => undefined),
+      backend.summary(SUMMARY_DAYS).then(setSummary, () => undefined),
+      // Ekip bir kez kurulduysa her açılışta yeniden sorulmaz.
+      hasTeam.current || Promise.all([backend.people(), backend.invites()]).then(([p, i]) => {
+        hasTeam.current = p.length + i.length > 1;
+        setTeam(hasTeam.current);
+      }, () => undefined),
     ]);
   }, [refresh]);
   useFocusEffect(useCallback(() => { void reload(); }, [reload]));
@@ -57,6 +77,8 @@ export default function Manager() {
   const people = byPerson(out);
   const latePeople = people.filter(([first]) => isLate(first));
   const others = people.filter(([first]) => !isLate(first));
+  // Tek kişi kalıyorsa düğme de aynı yeri kaplar; kişinin kendisi görünsün.
+  const hiddenPeople = others.length > PEOPLE_SHOWN + 1 ? others.length - PEOPLE_SHOWN : 0;
 
   const nameOf = (u: ToolUnit) => {
     const many = types.some((t) => t.typeId === u.typeId && t.units.length > 1);
@@ -80,29 +102,11 @@ export default function Manager() {
       }}>
         {error && <Notice tone="error" text={error} action="Tekrar dene" onAction={refresh} />}
         {loading && <Loading />}
-        {!loading && !error && units.length === 0 && (
-          <>
-            <Empty icon="toolbox-outline" title="Henüz alet yok"
-              text="Ekibini davet et. Liste, alet alındıkça kendiliğinden oluşur." />
-            <Button kind="plain" icon="account-group-outline" label="Kişiler ve davetler"
-              onPress={() => router.navigate('/manage/people')} />
-          </>
+        {!loading && !error && team !== null && (units.length === 0 || !team) && (
+          <Start tools={units.length > 0} team={team} />
         )}
         {units.length > 0 && <Status units={units} out={out} />}
-        {units.length > 0 && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Özet, son 30 gün"
-            onPress={() => router.navigate('/manage/summary')}
-            style={({ pressed }) => pressed && { opacity: 0.7 }}>
-            <Card style={styles.toSummary}>
-              <Icon name="chart-donut" size={28} tint={color.green} />
-              <View style={{ flex: 1 }}>
-                <T v="strong">Özet</T>
-                <T v="small" tint={color.quiet}>Yetişmeyen ve geç dönen aletler</T>
-              </View>
-              <Icon name="chevron-right" tint={color.quiet} />
-            </Card>
-          </Pressable>
-        )}
+        {units.length > 0 && <SummaryLink summary={summary} />}
         {usage && usage.used >= usage.allowed * USAGE_WARNING && (
           <Notice text={`Son 30 günde ${usage.allowed} otomatik tanıma hakkının ${usage.used} tanesi kullanıldı. ${
             usage.used >= usage.allowed ? 'Hak doldu:' : 'Dolarsa'} aletler elle eklenir, bırakma fotoğrafı kontrol edilmez.`} />
@@ -120,17 +124,25 @@ export default function Manager() {
           </>
         )}
 
-        {shopping.length > 0 && <ShoppingList items={shopping} onChange={reload} />}
-
-        {out.length > 0 && <T v="heading" style={styles.heading}>Kimde ne var</T>}
+        {out.length > 0 && (
+          <View style={styles.heading}>
+            <T v="heading">Kimde ne var</T>
+            <T v="small" tint={color.quiet}>{`${people.length} kişide ${out.length} alet`}</T>
+          </View>
+        )}
         {latePeople.map((list) => (
           <LatePerson key={list[0].holderId} list={list} nameOf={nameOf} />
         ))}
         {others.length > 0 && (
           <Card style={styles.list}>
-            {others.map((list, i) => (
-              <Person key={list[0].holderId} list={list} nameOf={nameOf} line={i > 0} />
+            {(allPeople || !hiddenPeople ? others : others.slice(0, PEOPLE_SHOWN)).map((list, i) => (
+              <Person key={list[0].holderId} list={list} nameOf={nameOf} line={i > 0}
+                open={out.length <= FEW_OUT} />
             ))}
+            {hiddenPeople > 0 && (
+              <MoreButton expanded={allPeople} label={`${hiddenPeople} kişi`}
+                onPress={() => setAllPeople(!allPeople)} />
+            )}
           </Card>
         )}
 
@@ -146,8 +158,77 @@ export default function Manager() {
             </Card>
           </>
         )}
+
+        {shopping.length > 0 && <ShoppingList items={shopping} onChange={reload} />}
       </Page>
     </View>
+  );
+}
+
+/** Yeni atölyenin ilk iki işi; ikisi de olunca kart kalkar. */
+function Start({ tools, team }: { tools: boolean; team: boolean }) {
+  const steps = [
+    { done: tools, title: 'İlk aletleri al', to: '/take/camera',
+      detail: 'Yan yana koy, fotoğrafını çek. Alet listesi kendiliğinden oluşur.' },
+    { done: team, title: 'Ekibini ekle', to: '/manage/people',
+      detail: 'Herkes aldığını kendi telefonundan kaydeder.' },
+  ] as const;
+  return (
+    <>
+      {!tools && (
+        <View>
+          <T v="title">Atölyen hazır</T>
+          <T tint={color.quiet}>
+            Aşağıdaki iki adımdan sonra hangi alet kimde, hangisi gecikti, hangisi kayıp burada görünür.
+          </T>
+        </View>
+      )}
+      <Card style={styles.list}>
+        {steps.map(({ done, title, detail, to }, i) => (
+          <Pressable key={to} accessibilityRole="button" disabled={done} onPress={() => router.navigate(to)}
+            accessibilityLabel={done ? `${title}, yapıldı` : `${i + 1}. ${title}. ${detail}`}
+            style={({ pressed }) => [styles.person, i > 0 && styles.line, pressed && { opacity: 0.7 }]}>
+            {done ? <Icon name="check-circle" size={32} tint={color.green} /> : (
+              <View style={styles.step}><T v="strong" allowFontScaling={false}>{i + 1}</T></View>
+            )}
+            <View style={{ flex: 1 }}>
+              <T v="strong">{title}</T>
+              <T v="small" tint={color.quiet}>{done ? 'Yapıldı' : detail}</T>
+            </View>
+            {!done && <Icon name="chevron-right" tint={color.quiet} />}
+          </Pressable>
+        ))}
+      </Card>
+      {!tools && (
+        <>
+          <T v="heading" style={styles.heading}>Ekibin iki iş yapacak</T>
+          <TwoShots />
+        </>
+      )}
+    </>
+  );
+}
+
+/** Özet'in sonucu satırın kendisinde yazar; ayrıntısı için dokunulur. */
+function SummaryLink({ summary: s }: { summary: Summary | null }) {
+  const late = s ? s.returns - s.onTime : 0;
+  const lost = s ? s.lost.tools - s.lost.solved : 0;
+  const detail = s?.returns ? [
+    `Son ${SUMMARY_DAYS} günde ${s.returns} dönüş`, late && `${late}\u00a0geç`,
+    lost && `${lost}\u00a0kayıp`,
+  ].filter(Boolean).join(', ') : 'Dönüşler, kayıplar ve günlük kullanım';
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Özet. ${detail}`}
+      onPress={() => router.navigate('/manage/summary')} style={({ pressed }) => pressed && { opacity: 0.7 }}>
+      <Card style={styles.toSummary}>
+        <Icon name="chart-bar" size={28} tint={color.green} />
+        <View style={{ flex: 1 }}>
+          <T v="strong">Özet</T>
+          <T v="small" tint={color.quiet}>{detail}</T>
+        </View>
+        <Icon name="chevron-right" tint={color.quiet} />
+      </Card>
+    </Pressable>
   );
 }
 
@@ -215,18 +296,6 @@ function usePersonName({ holderId, holderName }: LoanedUnit) {
   return { self, name: self ? `${holderName} (sen)` : holderName };
 }
 
-/** Adın baş harfi; gecikeni olan kişide kırmızı. */
-function Initial({ name, late = false }: { name: string; late?: boolean }) {
-  return (
-    <View style={[styles.initial, late && { backgroundColor: color.redTint }]}
-      accessible={false} importantForAccessibility="no-hide-descendants">
-      <T v="strong" tint={late ? color.red : color.green} allowFontScaling={false}>
-        {name.trim().charAt(0).toLocaleUpperCase('tr')}
-      </T>
-    </View>
-  );
-}
-
 function Loan({ unit: u, title }: { unit: LoanedUnit; title: string }) {
   const left = remaining(u.dueAt);
   const due = when(u.dueAt);
@@ -273,11 +342,7 @@ function LatePerson({ list, nameOf }: PersonProps) {
       </View>
       {shown.map((u) => <Loan key={u.toolId} unit={u} title={nameOf(u)} />)}
       {(hidden > 0 || expanded) && (
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-          onPress={() => setExpanded(!expanded)}
-          style={({ pressed }) => [styles.more, pressed && { opacity: 0.7 }]}>
-          <T v="strong" tint={color.green}>{expanded ? 'Daha az göster' : `${hidden} alet daha göster`}</T>
-        </Pressable>
+        <MoreButton expanded={expanded} label={`${hidden} alet`} onPress={() => setExpanded(!expanded)} />
       )}
     </Card>
   );
@@ -286,9 +351,9 @@ function LatePerson({ list, nameOf }: PersonProps) {
 /**
  * Gecikeni olmayan kişi tek satırdır, dokununca aletleri açılır; kalabalık atölyede liste uzamasın.
  */
-function Person({ list, nameOf, line }: PersonProps & { line: boolean }) {
+function Person({ list, nameOf, line, open: startsOpen }: PersonProps & { line: boolean; open: boolean }) {
   const { name } = usePersonName(list[0]);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(startsOpen);
   const count = `${list.length} alet`;
   const due = `${list.length > 1 ? 'En yakın dönüş' : 'Dönüş'} ${when(list[0].dueAt)}`;
   return (
@@ -330,13 +395,9 @@ const styles = StyleSheet.create({
   // Sığmayan dönüş zamanı bölünmeden alt satıra iner.
   summary: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
-  initial: {
-    width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: color.greenTint,
+  step: {
+    width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: color.yellow,
   },
   name: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
-  more: {
-    minHeight: 48, justifyContent: 'center', borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.line,
-  },
 });

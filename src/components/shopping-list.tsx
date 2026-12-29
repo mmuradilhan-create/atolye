@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, Share, StyleSheet, View } from 'react-native';
+import { Pressable, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { backend } from '@/lib/backend';
 import { when } from '@/lib/dates';
@@ -7,15 +7,23 @@ import { toAppError } from '@/lib/errors';
 import { fullName } from '@/lib/tools';
 import type { ShoppingItem } from '@/lib/types';
 import { color, space } from '@/theme';
+import { MoreButton } from './more-button';
 import { ToolPhoto } from './tool-photo';
 import { Button, Card, Notice, T } from './ui';
+
+/** Listenin önce bu kadarı görünür. */
+const SHOWN = 3;
 
 /** "Bitti" denen malzemeler. Yenisi fotoğrafla alınınca satır kendiliğinden kalkar. */
 export function ShoppingList({ items, onChange }: {
   items: ShoppingItem[]; onChange: () => Promise<unknown>;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  // Büyük yazıda ad bu kadar yer bulamazsa Alındı düğmesi alt satıra iner.
+  const nameWidth = 150 * Math.min(Math.max(useWindowDimensions().fontScale, 1), 1.6);
+  const hidden = items.length > SHOWN + 1 ? items.length - SHOWN : 0;
   const [error, setError] = useState<string | null>(null);
 
   const settle = async (item: ShoppingItem, bought: boolean) => {
@@ -43,7 +51,7 @@ export function ShoppingList({ items, onChange }: {
       </View>
       {error && <Notice tone="error" text={error} />}
       <Card style={{ paddingVertical: space.xs }}>
-        {items.map((item, i) => {
+        {(all || !hidden ? items : items.slice(0, SHOWN)).map((item, i) => {
           const name = fullName(item);
           const detail = `${item.by}, ${when(item.at)}`;
           const expanded = open === item.toolId;
@@ -52,7 +60,7 @@ export function ShoppingList({ items, onChange }: {
               <View style={styles.row}>
                 <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${detail}`}
                   accessibilityState={{ expanded }} onPress={() => setOpen(expanded ? null : item.toolId)}
-                  style={({ pressed }) => [styles.item, pressed && { opacity: 0.7 }]}>
+                  style={({ pressed }) => [styles.item, { minWidth: nameWidth }, pressed && { opacity: 0.7 }]}>
                   <ToolPhoto path={item.photoPath} category={item.category} size={48} />
                   <View style={{ flex: 1 }}>
                     <T v="strong">{name}</T>
@@ -74,6 +82,7 @@ export function ShoppingList({ items, onChange }: {
             </View>
           );
         })}
+        {hidden > 0 && <MoreButton expanded={all} label={`${hidden} malzeme`} onPress={() => setAll(!all)} />}
       </Card>
     </>
   );
@@ -81,7 +90,10 @@ export function ShoppingList({ items, onChange }: {
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: space.m, marginTop: space.s },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-  item: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.s },
+  item: {
+    flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: 'row', alignItems: 'center', gap: space.m,
+    paddingVertical: space.s,
+  },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
 });
