@@ -1,3 +1,4 @@
+import type { Counting, LastCount, Unseen } from '../count';
 import type {
   Checked, CodeOwner, Detection, Invite, Me, Ownership, Photo, PhotoUsage, Profile, Role, ShoppingItem, Summary,
   TakeItem, ToolEvent, ToolUnit,
@@ -111,4 +112,31 @@ export interface Backend {
   requirements(): Promise<{ minVersion: string; updateUrl: string | null }>;
   /** Giriş gerekmez. */
   reportError(report: ErrorReport): Promise<void>;
+  /** Fotoğrafla sayım; bütün işlemleri yalnızca sorumlu yapar. */
+  counting(): Promise<Counting>;
+  /** Süren sayım varsa ona dokunmaz. */
+  startCount(): Promise<void>;
+  /** Yer ekler; placeId verilirse adını değiştirir. Yerin kimliğini döndürür. */
+  saveCountPlace(name: string, placeId?: string): Promise<string>;
+  removeCountPlace(placeId: string): Promise<void>;
+  /** Fotoğraftaki aletleri bulur. Dönen kimlik saveCountPhoto ile sayıma eklenir. */
+  recognizeCount(photo: Photo): Promise<string>;
+  saveCountPhoto(input: CountPhotoInput): Promise<void>;
+  /** item: fotoğraftaki kaçıncı alet. typeId null ise listedekilerin hiçbiri değil. */
+  answerCountItem(photoPath: string, item: number, typeId: string | null): Promise<void>;
+  /** Fotoğrafta çıkmayan ama yerinde görülen adet. */
+  setCountByHand(countId: string, typeId: string, units: number): Promise<void>;
+  finishCount(countId: string, result: CountOutcome): Promise<void>;
+  /** Süren sayımı ve fotoğraf kayıtlarını siler, yerler kalır. */
+  cancelCount(countId: string): Promise<void>;
+  setCountMonths(months: number): Promise<void>;
 }
+
+export type CountPhotoInput = {
+  countId: string; placeId: string; photoPath: string; width: number; height: number;
+  recognitionId: string;
+};
+
+export type CountOutcome = Pick<LastCount, 'expected' | 'seen'> & {
+  unseen: Pick<Unseen, 'typeId' | 'units' | 'unsure'>[];
+};

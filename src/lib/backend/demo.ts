@@ -1,5 +1,6 @@
 // Örnek atölye: hesabı olmayan kişi uygulamayı bununla gezer. Veriler bellekte durur, çıkınca silinir;
 // fotoğraflar çizimdir, sunucuya hiçbir şey gitmez.
+import type { Counting, CountItem, LastCount, OpenCount } from '../count';
 import { AppError } from '../errors';
 import { SAMPLE_TOOLS, samplePath, sampleUrl } from '../sample';
 import { foldText, typeKey } from '../tools';
@@ -7,7 +8,9 @@ import type {
   Checked, CodeOwner, Detection, EventKind, Invite, Me, Ownership, Photo, Profile, Role, ShoppingItem, Summary,
   ToolEvent, ToolUnit,
 } from '../types';
-import type { Backend, NewWorkshop, ReturnCheck, ReturnInput, TakeInput } from './types';
+import type {
+  Backend, CountOutcome, CountPhotoInput, NewWorkshop, ReturnCheck, ReturnInput, TakeInput,
+} from './types';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -328,4 +331,96 @@ export class DemoBackend implements Backend {
   }
   async requirements() { return { minVersion: '0', updateUrl: null }; }
   async reportError() {}
+  private counted: Counting | null = null;
+  /** Örnekte son sayım üç aydan eskidir; yenisinin zamanı gelmiş görünür. */
+  private get count(): Counting {
+    const missing = this.data.filter((u) => u.name === 'Su terazisi');
+    return (this.counted ??= {
+      months: 3, places: [{ placeId: 'demo-pano', name: 'Pano 1', photoPath: samplePath('pano') }],
+      open: null,
+      last: {
+        finishedAt: ago(93 * DAY), expected: 9, seen: 8,
+        unseen: missing.map(({ typeId, name, size }) => ({ typeId, name, size, units: 1, unsure: false })),
+      },
+    });
+  }
+  private get openCount(): OpenCount {
+    if (!this.count.open) throw new AppError('count_gone');
+    return this.count.open;
+  }
+  /** Çizimdeki aletler. Tornavidanın ölçüsü okunmaz, hangisi olduğu kişiye sorulur. */
+  private sampleItems(): CountItem[] {
+    return SAMPLE_TOOLS.map(({ name, size, return: box }) => {
+      const options = [...new Set(this.data.filter((u) => u.name === name && (!size || u.size === size))
+        .map((u) => u.typeId))];
+      const sure = options.length === 1;
+      return { name, size, options, typeId: sure ? options[0] : null, open: options.length > 1, box };
+    });
+  }
+  async counting(): Promise<Counting> {
+    const { open } = this.count;
+    if (open) {
+      open.moved = [...this.log].filter(([, events]) => events.some((e) => e.createdAt > open.startedAt
+        && (['added', 'restored'].includes(e.kind) || (e.kind === 'returned' && !e.note))))
+        .map(([toolId]) => toolId);
+    }
+    return structuredClone(this.count);
+  }
+  async startCount() {
+    this.count.open ??= {
+      countId: id('count'), startedAt: new Date(), startedBy: this.nameOf(ME), photos: [], byHand: {},
+      moved: [],
+    };
+  }
+  async saveCountPlace(name: string, placeId?: string) {
+    const { places } = this.count;
+    const clean = name.trim();
+    if (clean.length < 2) throw new AppError('name_invalid');
+    if (places.some((p) => p.placeId !== placeId && typeKey(p.name, null) === typeKey(clean, null))) {
+      throw new AppError('place_exists');
+    }
+    const old = places.find((p) => p.placeId === placeId);
+    if (old) old.name = clean;
+    const place = old ?? { placeId: id('place'), name: clean, photoPath: null };
+    if (!old) places.push(place);
+    return place.placeId;
+  }
+  async removeCountPlace(placeId: string) {
+    this.count.places = this.count.places.filter((p) => p.placeId !== placeId);
+    const { open } = this.count;
+    if (open) open.photos = open.photos.filter((p) => p.placeId !== placeId);
+  }
+  async recognizeCount() {
+    await wait(1500);
+    return 'ornek';
+  }
+  async saveCountPhoto({ placeId, photoPath, width, height }: CountPhotoInput) {
+    const { openCount: open } = this;
+    const place = this.count.places.find((p) => p.placeId === placeId);
+    if (!place) throw new AppError('not_found');
+    place.photoPath = photoPath;
+    open.photos = [...open.photos.filter((p) => p.placeId !== placeId),
+      { placeId, photoPath, width, height, items: this.sampleItems(), at: new Date() }];
+  }
+  async answerCountItem(photoPath: string, item: number, typeId: string | null) {
+    const photo = this.openCount.photos.find((p) => p.photoPath === photoPath);
+    if (!photo) throw new AppError('count_gone');
+    Object.assign(photo.items[item], { typeId, open: false });
+  }
+  async setCountByHand(_countId: string, typeId: string, units: number) {
+    this.openCount.byHand[typeId] = units;
+  }
+  async finishCount(_countId: string, { expected, seen, unseen }: CountOutcome) {
+    if (!this.count.open) return;
+    this.count.last = {
+      finishedAt: new Date(), expected, seen,
+      unseen: unseen.flatMap((u): LastCount['unseen'] => {
+        const type = this.data.find((x) => x.typeId === u.typeId);
+        return type ? [{ ...u, name: type.name, size: type.size }] : [];
+      }),
+    };
+    this.count.open = null;
+  }
+  async cancelCount() { this.count.open = null; }
+  async setCountMonths(months: number) { this.count.months = months; }
 }

@@ -5,6 +5,7 @@ import {
 import { randomUUID } from 'expo-crypto';
 import { AppState, Platform } from 'react-native';
 
+import type { Counting, CountItem, LastCount } from '../count';
 import { AppError, type ErrorCode, toAppError } from '../errors';
 import { INVITE_DAYS } from '../invite';
 import type {
@@ -14,6 +15,8 @@ import type {
 import { guardFetch } from './net';
 import type {
   Backend, ErrorReport, NewWorkshop, Recognition, ReturnCheck, ReturnInput, TakeInput,
+import type {
+  Backend, CountOutcome, CountPhotoInput, NewWorkshop, Recognition, ReturnCheck, ReturnInput, TakeInput,
 } from './types';
 
 const BUCKET = 'photos';
@@ -488,5 +491,80 @@ export class SupabaseBackend implements Backend {
   }
   reportError(report: ErrorReport) {
     return this.rpc('report_error', { p_report: report });
+  }
+
+  async counting(): Promise<Counting> {
+    type Row = {
+      months: number;
+      places: { id: string; name: string; photo_path: string | null }[];
+      open: {
+        id: string; started_at: string; started_by: string; by_hand: Record<string, number>;
+        photos: {
+          place_id: string; photo_path: string; width: number; height: number; items: CountItem[];
+          taken_at: string;
+        }[];
+        moved: string[];
+      } | null;
+      last: {
+        finished_at: string; expected: number; seen: number;
+        unseen: { type_id: string; name: string; size: string | null; units: number; unsure: boolean }[];
+      } | null;
+    };
+    const { months, places, open, last } = await this.rpc<Row>('count_status', {});
+    return {
+      months,
+      places: places.map((p) => ({ placeId: p.id, name: p.name, photoPath: p.photo_path })),
+      open: open && {
+        countId: open.id, startedAt: new Date(open.started_at), startedBy: open.started_by,
+        byHand: open.by_hand, moved: open.moved,
+        photos: open.photos.map((p) => ({
+          placeId: p.place_id, photoPath: p.photo_path, width: p.width, height: p.height,
+          items: p.items, at: new Date(p.taken_at),
+        })),
+      },
+      last: last && {
+        finishedAt: new Date(last.finished_at), expected: last.expected, seen: last.seen,
+        unseen: last.unseen.map(({ type_id, ...u }): LastCount['unseen'][number] =>
+          ({ typeId: type_id, ...u })),
+      },
+    };
+  }
+  startCount() {
+    return this.rpc('start_count', {});
+  }
+  saveCountPlace(name: string, placeId?: string) {
+    return this.rpc<string>('save_count_place', { p_name: name, p_place_id: placeId ?? null });
+  }
+  removeCountPlace(placeId: string) {
+    return this.rpc('remove_count_place', { p_place_id: placeId });
+  }
+  async recognizeCount({ base64, width, height }: Photo) {
+    const { recognitionId } = await this.call<{ recognitionId: string }>('count',
+      { base64, width, height });
+    return recognitionId;
+  }
+  saveCountPhoto({ countId, placeId, photoPath, width, height, recognitionId }: CountPhotoInput) {
+    return this.rpc('save_count_photo', {
+      p_count_id: countId, p_place_id: placeId, p_photo_path: photoPath, p_width: width,
+      p_height: height, p_recognition_id: recognitionId,
+    });
+  }
+  answerCountItem(photoPath: string, item: number, typeId: string | null) {
+    return this.rpc('answer_count_item', { p_photo_path: photoPath, p_item: item, p_type_id: typeId });
+  }
+  setCountByHand(countId: string, typeId: string, units: number) {
+    return this.rpc('set_count_by_hand', { p_count_id: countId, p_type_id: typeId, p_units: units });
+  }
+  finishCount(countId: string, { expected, seen, unseen }: CountOutcome) {
+    return this.rpc('finish_count', {
+      p_count_id: countId, p_expected: expected, p_seen: seen,
+      p_unseen: unseen.map((u) => ({ type_id: u.typeId, units: u.units, unsure: u.unsure })),
+    });
+  }
+  cancelCount(countId: string) {
+    return this.rpc('cancel_count', { p_count_id: countId });
+  }
+  setCountMonths(months: number) {
+    return this.rpc('set_count_months', { p_months: months });
   }
 }

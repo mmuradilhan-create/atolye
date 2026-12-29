@@ -40,6 +40,8 @@ const MESSAGES = {
   too_slow: 'Aletlerin tanınması çok uzun sürdü. Tekrar dene veya elle ekle.',
   recognition_failed: 'Aletler şu an otomatik tanınamıyor. Elle ekleyebilirsin.',
   no_answer: 'Fotoğraftaki aletler anlaşılamadı. Yeniden çek veya elle ekle.',
+  count_gone: 'Sayım bu arada bitirilmiş veya fotoğraf yeniden çekilmiş. Sayım ekranına dönüp bak.',
+  place_exists: 'Bu adla bir yer zaten var.',
   unknown: 'Beklenmeyen bir sorun oldu. Tekrar dene.',
 } as const;
 
