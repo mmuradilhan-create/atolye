@@ -38,11 +38,12 @@ export function DateTime({ value, onChange }: Props) {
     },
   });
   return (
-    <View style={{ flexDirection: 'row', gap: space.s }}>
+    // Büyük yazıda alt alta geçer, "Takvim" ortasından bölünmez.
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
       <Button kind="plain" icon="calendar" label="Takvim" onPress={pickDate}
-        style={{ flex: 1 }} />
+        style={{ flexGrow: 1 }} />
       <Button kind="plain" icon="clock-outline" label={`Saat ${clock(value)}`}
-        onPress={pickTime} style={{ flex: 1 }} />
+        onPress={pickTime} style={{ flexGrow: 1 }} />
     </View>
   );
 }
