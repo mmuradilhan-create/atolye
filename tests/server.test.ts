@@ -1200,3 +1200,28 @@ test('eski telefonda konan şifre, yeni giriş kodundan sonra geçmez', async ()
   assert.equal((await anon().auth.signInWithPassword({ email: sifreli.email, password: 'atolye-1234' })).error, null);
 });
 
+test('kullanılmayan fotoğraflar listelenir, görünen hiçbir fotoğraf o listeye girmez', async () => {
+  const usta = await openWorkshop(`fotografci-${run}@example.com`, `Fotoğrafçı ${run}`);
+  const both = async () => {
+    const path = await photo(usta);
+    await usta.db.storage.from('photos').upload(path.replace('.jpg', '-tam.jpg'), JPEG, { contentType: 'image/jpeg' });
+    return path;
+  };
+  const [al, ilk, birak, son, yarim, taze] = [await both(), await both(), await both(), await both(), await both(), await both()];
+  await usta.db.rpc('take_tools', { p_photo_path: al, p_due_at: soon(),
+    p_items: [{ kind: 'new_type', name: 'Kumpas', category: 'Ölçüm', photo_path: ilk }] });
+  const orta = await both();
+  await usta.db.rpc('return_tools', { p_loan_ids: [(await units(usta, 'Kumpas'))[0].loan_id], p_photo_path: birak,
+    p_crops: { [(await units(usta, 'Kumpas'))[0].loan_id]: orta } });
+  const [u] = await units(usta, 'Kumpas');
+  await usta.db.rpc('take_tools', { p_photo_path: await both(), p_due_at: soon(),
+    p_items: [{ kind: 'existing', type_id: u.type_id, photo_path: son }] });
+  sql(`update storage.objects set created_at = now() - interval '31 days'
+        where name like '${usta.id}/%' and name not like '${taze.replace('.jpg', '')}%'`);
+  const list = () => sql(`select x from public.unused_photos(100000) x where x like '${usta.id}/%' order by x`).split('\n');
+  const full = (p: string) => p.replace('.jpg', '-tam.jpg');
+  // orta: bırakırken kesildi, sonraki alışta yerine yenisi geldi. ilk ise geçmişte ("eklendi") durur.
+  assert.deepEqual(list(), [orta, full(orta), yarim, full(yarim)].sort());
+  assert.ok((await boss.db.rpc('unused_photos')).error);
+});
+
