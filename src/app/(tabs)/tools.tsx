@@ -1,11 +1,11 @@
 import { router, useScrollToTop } from 'expo-router';
 import { memo, useDeferredValue, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View,
+  FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View,
 } from 'react-native';
 import { useKeyboardState } from 'react-native-keyboard-controller';
 
-import { ToolPhoto } from '@/components/tool-photo';
+import { categoryIcon, ToolPhoto } from '@/components/tool-photo';
 import {
   Button, Chip, DemoBanner, Empty, Icon, Loading, Notice, T, type IconName,
 } from '@/components/ui';
@@ -24,6 +24,12 @@ import { color, MAX_WIDTH, radius, shadow, space } from '@/theme';
 const FILTER: Record<Filter, string> = {
   available: 'Atölyede', out: 'Dışarıda', late: 'Geciken', lost: 'Kayıp', broken: 'Bozuk',
 };
+/** Bu kadar alet tek ekrana sığar; daraltma düğmeleri yalnızca yer kaplar. */
+const SHORT = 8;
+/** Daha uzun listede bütün kategoriler birden görünür, yana kaydırıp aranmaz. */
+const LONG = 30;
+/** Bu kadar kaydırınca başa dönme düğmesi çıkar. */
+const FAR = 1200;
 
 export default function Tools() {
   const me = useMe();
@@ -34,6 +40,7 @@ export default function Tools() {
   const [category, setCategory] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter | null>(null);
   const keyboard = useKeyboardState((s) => s.height);
+  const [far, setFar] = useState(false);
   const list = useRef<FlatList<ToolType>>(null);
   useScrollToTop(list);
 
@@ -59,10 +66,15 @@ export default function Tools() {
     ? some.filter((t) => t.units.some((u) => inFilter(u, activeFilter))) : some);
   const found = only(byCategory);
   const activeCategory = inCategory.length > 0 ? category : null;
-  const categories = countCategories(only(matches));
+  // Seçilen kategori satırın dışında kalmasın diye başa gelir.
+  const categories = countCategories(only(matches))
+    .sort((a, b) => Number(b.name === activeCategory) - Number(a.name === activeCategory));
+  const narrowed = !!activeCategory || !!activeFilter;
+  const tiles = !asked && !narrowed && types.length > LONG;
 
   const search = (text: string) => {
     setQuery(text);
+    setFar(false);
     list.current?.scrollToOffset({ offset: 0, animated: false });
   };
   const showAll = () => {
@@ -76,7 +88,8 @@ export default function Tools() {
       {types.length > 0 && <SearchBox value={query} onChange={search} />}
       <FlatList
         ref={list} data={found} keyExtractor={(t) => t.typeId} style={{ flex: 1 }}
-        contentContainerStyle={[styles.content, { paddingBottom: space.xl + keyboard }]}
+        contentContainerStyle={[styles.content, { paddingBottom: 2 * space.xxl + keyboard }]}
+        onScroll={(e) => setFar(e.nativeEvent.contentOffset.y > FAR)}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         refreshControl={(
           <RefreshControl refreshing={refreshing} tintColor={color.green} onRefresh={async () => {
@@ -91,9 +104,10 @@ export default function Tools() {
         )}
         ListHeaderComponent={(
           <>
-            {(categories.length > 1 || activeCategory || activeFilter) && (
-              <Chips>
-                <Chip label="Hepsi" selected={!activeCategory && !activeFilter} onPress={showAll} />
+            {tiles ? <Categories list={categories} onPick={setCategory} />
+              : (narrowed || (types.length > SHORT && categories.length > 1)) && (
+              <Chips key={activeCategory}>
+                <Chip label="Hepsi" selected={!narrowed} onPress={showAll} />
                 {categories.map((c) => (
                   <Chip key={c.name} label={`${c.name} ${c.count}`} selected={activeCategory === c.name}
                     onPress={() => setCategory(activeCategory === c.name ? null : c.name)} />
@@ -101,7 +115,7 @@ export default function Tools() {
               </Chips>
             )}
             {/* Aramada satırlar durumu zaten yazar; yer klavyeye ve sonuçlara kalsın. */}
-            {(activeFilter || (!asked && countFilters(types).length > 1)) && (
+            {(activeFilter || (!asked && types.length > SHORT && countFilters(types).length > 1)) && (
               <Chips>
                 {filters.map((f) => (
                   <Chip key={f.filter} label={`${FILTER[f.filter]} ${f.count}`}
@@ -128,18 +142,27 @@ export default function Tools() {
             text="İlk alet alındığında liste kendiliğinden oluşmaya başlar." />
         )}
       />
+      {far && keyboard === 0 && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Listenin başına dön"
+          onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+          style={({ pressed }) => [styles.toTop, pressed && { backgroundColor: color.sunk }]}>
+          <Icon name="arrow-up" size={26} />
+        </Pressable>
+      )}
     </View>
   );
 }
 
 function SearchBox({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+  const [focused, setFocused] = useState(false);
   return (
     <View style={styles.searchArea}>
-      <View style={styles.search}>
+      <View style={[styles.search, focused && { borderColor: color.ink }]}>
         <Icon name="magnify" tint={color.quiet} />
         <TextInput accessibilityLabel="Alet ara" placeholder="Alet veya kişi ara"
           placeholderTextColor={color.hint} value={value} onChangeText={onChange} autoCorrect={false}
-          returnKeyType="search" style={styles.input} />
+          returnKeyType="search" style={styles.input}
+          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />
         {value !== '' && (
           <Pressable accessibilityRole="button" accessibilityLabel="Aramayı temizle"
             onPress={() => onChange('')} style={styles.clear}>
@@ -157,6 +180,36 @@ function Chips({ children }: { children: ReactNode }) {
       style={styles.chips} contentContainerStyle={styles.chipRow}>
       {children}
     </ScrollView>
+  );
+}
+
+/** En uzun kelime "Yapıştırıcı" ortasından bölünmesin; yazı büyükse kategoriler iki sütuna iner. */
+const LONGEST_WORD = 72;
+
+/** Bütün kategoriler, simgesi ve alet sayısıyla. */
+function Categories({ list, onPick }: {
+  list: { name: string; count: number }[]; onPick: (name: string) => void;
+}) {
+  const { width, fontScale } = useWindowDimensions();
+  const inner = Math.min(width, MAX_WIDTH) - 2 * space.l;
+  const fit = (columns: number) => Math.floor((inner - (columns - 1) * space.s) / columns);
+  const tile = fit(3) - 2 * space.s - 2 < LONGEST_WORD * fontScale ? fit(2) : fit(3);
+  return (
+    <View style={styles.tiles}>
+      {list.map((c) => (
+        <Pressable key={c.name} accessibilityRole="button" accessibilityLabel={`${c.name}, ${c.count} alet`}
+          onPress={() => onPick(c.name)}
+          style={({ pressed }) => [
+            styles.tile, { width: tile }, pressed && { backgroundColor: color.sunk },
+          ]}>
+          <View style={styles.tileTop}>
+            <Icon name={categoryIcon(c.name)} size={24} tint={color.green} />
+            <T v="small" tint={color.quiet}>{c.count}</T>
+          </View>
+          <T v="small" style={{ fontWeight: '600' }}>{c.name}</T>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -295,12 +348,12 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   search: {
-    flexDirection: 'row', alignItems: 'center', minHeight: 50, paddingLeft: space.m,
-    borderWidth: 1, borderColor: color.line, borderRadius: radius.s, backgroundColor: color.surface,
+    flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingLeft: space.m,
+    borderWidth: 1.5, borderColor: color.field, borderRadius: radius.m, backgroundColor: color.surface,
   },
   input: {
     flex: 1, minWidth: 0, alignSelf: 'stretch', paddingHorizontal: space.s,
-    paddingVertical: space.s, fontSize: 16, color: color.ink,
+    paddingVertical: space.s, fontSize: 17, color: color.ink,
   },
   clear: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   content: {
@@ -310,6 +363,12 @@ const styles = StyleSheet.create({
   // Düğmeler sayfa kenarına kadar kaysın.
   chips: { marginHorizontal: -space.l, flexGrow: 0 },
   chipRow: { gap: space.s, paddingHorizontal: space.l },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
+  tile: {
+    minHeight: 64, padding: space.s, gap: space.xs, borderRadius: radius.m, borderWidth: 1,
+    borderColor: color.edge, backgroundColor: color.surface,
+  },
+  tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   card: { backgroundColor: color.surface, borderRadius: radius.m, ...shadow },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.s, paddingRight: space.m,
@@ -322,5 +381,10 @@ const styles = StyleSheet.create({
     // Küçük fotoğraf üstteki büyüğün ortasına gelsin.
     paddingLeft: space.s + 10, paddingRight: space.m,
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line,
+  },
+  toTop: {
+    position: 'absolute', right: space.l, bottom: space.l, width: 52, height: 52, borderRadius: 26,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: color.surface,
+    ...shadow, borderColor: color.edge,
   },
 });
