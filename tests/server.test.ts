@@ -323,7 +323,10 @@ test('her tablo atölyeye göre süzülür, çağrılabilen işlevler bellidir',
     'merge_tool_types', 'my_workshop', 'offer_workshop', 'remove_tool', 'rename_workshop', 'report_tool', 'restore_tool',
     'return_tools', 'schedule_workshop_deletion', 'set_member', 'settle_finished', 'take_tools', 'update_tool_type', 'workshop_signup_open',
     'workshop_summary',
-  ].join(' '));
+    // Sayım
+    'answer_count_item', 'cancel_count', 'count_status', 'finish_count', 'remove_count_place',
+    'save_count_photo', 'save_count_place', 'set_count_by_hand', 'set_count_months', 'start_count',
+  ].sort().join(' '));
 });
 
 test('giriş yapmayan hiçbir şey göremez', async () => {
@@ -1484,4 +1487,247 @@ test('hata kaydı oturumsuz yazılır, kimse okuyamaz, aynı hata tek satırda s
   assert.equal(sql(`select count(*) from public.app_errors where message = 'sınırdan sonra'`), '0');
   assert.equal(sql(`select seen from public.app_errors where version = '1.0.0' and length(message) = 300`), '3');
   sql('truncate public.app_errors');
+});
+// ------------------------------------------------------------------ sayım
+
+PORTS.count = 8805;
+
+const countStatus = async (u: User) => {
+  const { data, error } = await u.db.rpc('count_status', {});
+  assert.equal(error, null);
+  return data;
+};
+const COUNT_BODY = { base64: JPEG.toString('base64'), width: 1600, height: 2000 };
+type Seen = { type: string; size?: string | null; sure?: boolean; also?: string[] };
+
+/** Sahte cevap: listedeki satırlar "ad | ölçü" ile seçilir. type listede yoksa list_nos boş kalır. */
+const sees = (seen: Seen[], stop = 'end_turn') => () => {
+  const list: string[] = lastRequest.messages[0].content[1].text.split('\n');
+  const no = (row: string) => {
+    const line = list.find((l) => l.replace(/^\d+\. /, '').startsWith(`${row} | `));
+    return line ? [Number(line.split('.')[0])] : [];
+  };
+  return answer(seen.map(({ type, size = null, sure = true, also = [] }, i) => ({
+    name: type.split(' | ')[0], size, sure, list_nos: [type, ...also].flatMap(no),
+    x1: 100 * i, y1: 0, x2: 100 * i + 80, y2: 500,
+  })), stop)();
+};
+
+/** Bir yeri çekip sayıma ekler; fotoğrafın yerini döndürür. */
+async function shootPlace(u: User, count: string, place: string, seen: Seen[]): Promise<string> {
+  reply = sees(seen);
+  const { data, error } = await u.db.functions.invoke('count', { body: COUNT_BODY });
+  assert.equal(error, null);
+  assert.equal(data.seen, seen.length);
+  const p_photo_path = await photo(u);
+  const saved = await u.db.rpc('save_count_photo', {
+    p_count_id: count, p_place_id: place, p_photo_path, p_width: 1600, p_height: 2000,
+    p_recognition_id: data.recognitionId,
+  });
+  assert.equal(saved.error, null);
+  return p_photo_path;
+}
+
+async function countWorkshop(who: string) {
+  const u = await openWorkshop(`${who}-${run}@example.com`, `${who} ${run}`);
+  const items = [['Pense', null], ['Pense', null], ['Anahtar', '13 mm'], ['Anahtar', '14 mm'], ['Kargaburun', null]]
+    .map(([name, size]) => ({ kind: 'new_type', name, size, category: 'Pense' }));
+  assert.equal((await take(u, items)).error, null);
+  await u.db.rpc('return_tools', {
+    p_loan_ids: (await u.db.from('loans').select('id')).data!.map((l) => l.id), p_photo_path: await photo(u),
+  });
+  assert.equal((await take(u, [{ kind: 'new_type', name: 'Çekiç', category: 'Diğer' }])).error, null);
+  const { data } = await u.db.from('tool_types').select('id, name, size');
+  const type = (name: string, size: string | null = null) =>
+    data!.find((t) => t.name === name && t.size === size)!.id as string;
+  return { u, type };
+}
+
+test('sayım: fotoğraf listeyle eşleşir, ölçüsü okunmayan sorulur, sonuç kalır', async () => {
+  const { u, type } = await countWorkshop('sayim');
+  assert.deepEqual(await countStatus(u), { months: 3, places: [], open: null, last: null });
+  const place = async (p_name: string, p_place_id?: string) => u.db.rpc('save_count_place', { p_name, p_place_id });
+  const { data: count } = await u.db.rpc('start_count', {});
+  assert.equal((await u.db.rpc('start_count', {})).data, count, 'süren sayım varken ikincisi başlamaz');
+  const pano = (await place('Pano 1')).data;
+  const cekmece = (await place('Çekmece 1')).data;
+  assert.equal((await place('PANO 1')).error?.message, 'place_exists');
+  assert.equal((await place('pano 1', cekmece)).error?.message, 'place_exists');
+  assert.equal((await place(' ')).error?.message, 'name_invalid');
+
+  const p1 = await shootPlace(u, count, pano, [
+    { type: 'Pense' },
+    { type: 'Anahtar | 13 mm' }, // Ölçü okunmadı: model emin olsa da 13 mü 14 mü bilinmez.
+    { type: 'Anahtar | 13 mm', size: '14' }, // Okunan ölçü listeden seçilen satırı düzeltir.
+    { type: 'Anahtar | 14 mm', size: '19 mm' }, // Listede olmayan ölçü.
+    { type: 'Kargaburun', sure: false },
+    { type: 'Çekiç' },
+    { type: 'Gönye' },
+  ]);
+  // Kimde olduğu, kaç tane olduğu veya kişi adı sorulana eklenmez.
+  const asked = JSON.stringify(lastRequest.messages);
+  assert.ok(asked.includes('Anahtar | 13 mm') && !asked.includes('Sorumlu') && !asked.includes(run));
+  const items = async (path: string) =>
+    (await countStatus(u)).open.photos.find((p: any) => p.photo_path === path).items;
+  const [a13, a14] = [type('Anahtar', '13 mm'), type('Anahtar', '14 mm')];
+  const summary = (list: any[]) => list.map((i) => [i.typeId, i.open, [...i.options].sort()]);
+  assert.deepEqual(summary(await items(p1)), [
+    [type('Pense'), false, [type('Pense')]],
+    [null, true, [a13, a14].sort()],
+    [a14, false, [a14]],
+    [null, true, [a14]],
+    [null, true, [type('Kargaburun')]],
+    [type('Çekiç'), false, [type('Çekiç')]],
+    [null, false, []],
+  ]);
+  assert.deepEqual((await items(p1))[0].box, { x: 0, y: 0, width: 0.05, height: 0.25 });
+  assert.equal(sql(`select kind || ':' || output_tokens from public.recognitions where user_id = '${u.id}'`), 'count:5');
+
+  const reject = async (item: number, id: string | null, path = p1) => (await u.db.rpc('answer_count_item',
+    { p_photo_path: path, p_item: item, p_type_id: id })).error?.message;
+  assert.equal(await reject(1, a13), undefined);
+  assert.equal(await reject(4, null), undefined);
+  assert.equal(await reject(1, type('Pense')), 'count_gone', 'sorulmayan tür seçilemez');
+  assert.equal(await reject(9, a13), 'count_gone');
+  assert.equal(await reject(0, null, 'yok'), 'count_gone');
+  assert.deepEqual(summary(await items(p1)).slice(1, 5).map(([id, open]) => [id, open]),
+    [[a13, false], [a14, false], [null, true], [null, false]]);
+
+  // Cevabı ulaşmayan kayıt yeniden gönderilir: verilen cevaplar silinmez. Yeniden çekilen eskinin yerine geçer.
+  const again = sql(`select id from public.recognitions where user_id = '${u.id}'`);
+  const save = (path: string, recognition: string, place_ = pano) => u.db.rpc('save_count_photo', {
+    p_count_id: count, p_place_id: place_, p_photo_path: path, p_width: 1600, p_height: 2000,
+    p_recognition_id: recognition,
+  });
+  assert.equal((await save(p1, again)).error, null);
+  assert.equal((await items(p1))[1].typeId, a13);
+  assert.equal((await save(await photo(u), crypto.randomUUID())).error?.message, 'not_found');
+  assert.equal((await save(await photo(ali), again)).error?.message, 'photo_missing');
+  const p2 = await shootPlace(u, count, pano, [{ type: 'Pense' }]);
+  const p3 = await shootPlace(u, count, cekmece, []);
+  assert.deepEqual((await countStatus(u)).open.photos.map((p: any) => p.photo_path), [p2, p3]);
+  assert.deepEqual((await countStatus(u)).places.map((p: any) => [p.name, p.photo_path]), [['Pano 1', p2], ['Çekmece 1', p3]]);
+
+  // Sayım sürerken iki kayıt birleştirilirse görülen yeni türe geçer.
+  await u.db.rpc('set_count_by_hand', { p_count_id: count, p_type_id: type('Pense'), p_units: 1 });
+  assert.equal((await u.db.rpc('merge_tool_types', { p_from: type('Pense'), p_into: type('Kargaburun') })).error, null);
+  const merged = (await countStatus(u)).open;
+  assert.deepEqual([merged.photos[0].items[0].typeId, merged.by_hand],
+    [type('Kargaburun'), { [type('Kargaburun')]: 1 }]);
+
+  // Sayım sürerken geri gelen alet ancak bırakma fotoğrafında görüldüyse sayılır.
+  assert.deepEqual(merged.moved, []);
+  const [cekic] = await units(u, 'Çekiç');
+  const check = sql(`insert into public.recognitions (user_id, workshop_id, kind, result)
+    select id, workshop_id, 'return', '[{"loan_id": "${cekic.loan_id}", "seen": "yes"}]' from public.profiles
+     where id = '${u.id}' returning id`);
+  const back = await u.db.rpc('return_tools',
+    { p_loan_ids: [cekic.loan_id], p_photo_path: await photo(u), p_check_id: check });
+  assert.equal(back.error, null);
+  assert.deepEqual((await countStatus(u)).open.moved, [cekic.tool_id]);
+  sql(`update public.tool_events set note = 'Fotoğraf kontrol edilmedi'
+        where tool_id = '${cekic.tool_id}' and kind = 'returned'`);
+  assert.deepEqual((await countStatus(u)).open.moved, []);
+
+  const finish = (p_expected: number, p_seen: number) => u.db.rpc('finish_count', {
+    p_count_id: count, p_expected, p_seen, p_unseen: [{ type_id: a14, units: 1 }, { type_id: a13, units: 1, unsure: true }],
+  });
+  assert.equal((await finish(3, 4)).error?.message, 'items_invalid');
+  assert.equal((await finish(6, 4)).error, null);
+  assert.equal((await finish(6, 6)).error, null, 'yeniden gönderilen bitirme hata vermez');
+  const end = await countStatus(u);
+  assert.equal(end.open, null);
+  assert.deepEqual([end.last.expected, end.last.seen, end.last.unseen], [6, 4, [
+    { type_id: a13, name: 'Anahtar', size: '13 mm', units: 1, unsure: true },
+    { type_id: a14, name: 'Anahtar', size: '14 mm', units: 1, unsure: false },
+  ]]);
+  // Sayım aletlerin durumunu değiştirmez, geçmişlerine yazmaz.
+  assert.deepEqual((await units(u, 'Anahtar')).map((x) => x.status), ['available', 'available']);
+  assert.equal(sql(`select count(*) from public.tool_events where tool_id =
+    (select id from public.tools where type_id = '${a14}') and kind not in ('added', 'taken', 'returned')`), '0');
+  assert.equal((await save(await photo(u), again)).error?.message, 'count_gone');
+  assert.equal(await reject(0, null, p2), 'count_gone');
+
+  // Yanlışlıkla başlayan sayım silinir, yerler ve son sonuç kalır.
+  const { data: next } = await u.db.rpc('start_count', {});
+  await shootPlace(u, next, pano, [{ type: 'Anahtar | 14 mm', size: '14' }]);
+  assert.equal((await u.db.rpc('remove_count_place', { p_place_id: pano })).error, null);
+  assert.deepEqual((await countStatus(u)).open.photos, [], 'kaldırılan yerin fotoğrafı süren sayımdan çıkar');
+  assert.equal((await place('Pano 1')).error, null, 'kaldırılan yerin adı yeniden kullanılabilir');
+  assert.equal((await u.db.rpc('cancel_count', { p_count_id: next })).error, null);
+  const left = await countStatus(u);
+  assert.deepEqual([left.open, left.last.seen, left.places.length], [null, 4, 2]);
+  assert.equal((await u.db.rpc('set_count_months', { p_months: 12 })).error, null);
+  assert.equal((await u.db.rpc('set_count_months', { p_months: 1 })).error?.message, 'items_invalid');
+  assert.equal((await countStatus(u)).months, 12);
+});
+
+test('sayım: cevap gelmezse kayıt açılmaz, hata anlaşılır döner', async () => {
+  const { u } = await countWorkshop('sayimhata');
+  const { data: count } = await u.db.rpc('start_count', {});
+  const { data: place } = await u.db.rpc('save_count_place', { p_name: 'Raf 1' });
+  reply = sees([{ type: 'Pense' }], 'max_tokens');
+  const failed = await u.db.functions.invoke('count', { body: COUNT_BODY });
+  assert.deepEqual([failed.error.context.status, await failed.error.context.json()], [502, { error: 'no_answer' }]);
+  const p_recognition_id = sql(`select id from public.recognitions where user_id = '${u.id}'`);
+  const saved = await u.db.rpc('save_count_photo', {
+    p_count_id: count, p_place_id: place, p_photo_path: await photo(u), p_width: 3, p_height: 4, p_recognition_id,
+  });
+  assert.equal(saved.error?.message, 'not_found', 'cevapsız fotoğraf "alet yok" diye yazılmaz');
+  const bad = await u.db.functions.invoke('count', { body: { ...COUNT_BODY, width: 3000 } });
+  assert.deepEqual(await bad.error.context.json(), { error: 'photo_invalid' });
+});
+
+test('sayımı yalnızca sorumlu yapar, komşu atölye göremez ve dokunamaz', async () => {
+  const { u, type } = await countWorkshop('sayimyalitim');
+  const { data: count } = await u.db.rpc('start_count', {});
+  const { data: place } = await u.db.rpc('save_count_place', { p_name: 'Gizli dolap' });
+  const path = await shootPlace(u, count, place, [{ type: 'Pense' }]);
+  const recognition = sql(`select id from public.recognitions where user_id = '${u.id}'`);
+  const calls = (foto: string): [string, object, string | undefined][] => [
+    ['save_count_place', { p_name: 'Çalındı', p_place_id: place }, 'not_found'],
+    ['remove_count_place', { p_place_id: place }, undefined],
+    ['save_count_photo', { p_count_id: count, p_place_id: place, p_photo_path: foto, p_width: 3, p_height: 4,
+      p_recognition_id: recognition }, 'count_gone'],
+    ['answer_count_item', { p_photo_path: path, p_item: 0, p_type_id: null }, 'count_gone'],
+    ['set_count_by_hand', { p_count_id: count, p_type_id: type('Pense'), p_units: 1 }, 'count_gone'],
+    ['finish_count', { p_count_id: count, p_expected: 1, p_seen: 1, p_unseen: [] }, 'count_gone'],
+    ['cancel_count', { p_count_id: count }, undefined],
+  ];
+  const all = () => ['counts', 'count_places', 'count_photos']
+    .map((t) => sql(`select md5(string_agg(t::text, '' order by t::text)) from public.${t} t`)).join();
+  const before = all();
+
+  // boss başka bir atölyenin sahibi, ali aynı atölyenin sorumlu olmayan üyesi gibidir: ikisi de geçemez.
+  for (const [rpc, args, expected] of calls(await photo(boss))) {
+    assert.equal((await boss.db.rpc(rpc, args)).error?.message, expected, rpc);
+  }
+  for (const [rpc, args] of [...calls(await photo(ali)), ['count_status', {}], ['start_count', {}],
+    ['set_count_months', { p_months: 12 }]] as [string, object][]) {
+    assert.equal((await ali.db.rpc(rpc, args)).error?.message, 'not_manager', rpc);
+  }
+  assert.equal(all(), before);
+  const theirs = await countStatus(boss);
+  assert.deepEqual([theirs.open, theirs.last, theirs.places], [null, null, []]);
+  const refused = await ali.db.functions.invoke('count', { body: COUNT_BODY });
+  assert.deepEqual([refused.error.context.status, await refused.error.context.json()], [403, { error: 'not_manager' }]);
+
+  // Komşunun kendi sayımına bizim türümüz, yerimiz veya tanıma kaydımız giremez.
+  const { data: own } = await boss.db.rpc('start_count', {});
+  const { data: ownPlace } = await boss.db.rpc('save_count_place', { p_name: 'Bizim pano' });
+  const mix = async (rpc: string, args: object) => (await boss.db.rpc(rpc, args)).error?.message;
+  const row = { p_count_id: own, p_photo_path: await photo(boss), p_width: 3, p_height: 4, p_recognition_id: recognition };
+  assert.equal(await mix('save_count_photo', { ...row, p_place_id: place }), 'not_found');
+  assert.equal(await mix('save_count_photo', { ...row, p_place_id: ownPlace }), 'not_found');
+  assert.equal(await mix('set_count_by_hand', { p_count_id: own, p_type_id: type('Pense'), p_units: 1 }), 'type_gone');
+  await shootPlace(boss, own, ownPlace, []);
+  assert.equal(await mix('finish_count', { p_count_id: own, p_expected: 1, p_seen: 0,
+    p_unseen: [{ type_id: type('Pense'), units: 1 }] }), undefined);
+  assert.deepEqual((await countStatus(boss)).last.unseen, []);
+
+  // Tablolar doğrudan okunmaz, yazılmaz.
+  for (const table of ['counts', 'count_places', 'count_photos']) {
+    for (const db of [u.db, ali.db, anon()]) assert.ok((await db.from(table).select('*')).error, table);
+    assert.ok((await u.db.from(table).delete().neq('workshop_id', crypto.randomUUID())).error, table);
+  }
 });
