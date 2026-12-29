@@ -16,7 +16,8 @@
   },
   "submit": {
     "production": {
-      "android": { "track": "internal", "releaseStatus": "draft" }
+      "android": { "track": "internal", "releaseStatus": "draft" },
+      "ios": { "appName": "Atölye: Alet Takibi", "language": "tr", "sku": "atolye-alet-takip" }
     }
   }
 }

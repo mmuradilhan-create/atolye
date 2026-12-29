@@ -9,9 +9,10 @@ import { HeaderButton, HeaderButtons } from '@/components/header-button';
 import { FirstSteps } from '@/components/photo-examples';
 import { Button, Icon, Loading, Notice, Page, T, type IconName } from '@/components/ui';
 import { LoanRow } from '@/components/unit-row';
-import { remaining } from '@/lib/dates';
+import { backend } from '@/lib/backend';
+import { dayName, remaining } from '@/lib/dates';
 import { allowExactReminders } from '@/lib/reminders';
-import type { LoanedUnit } from '@/lib/types';
+import type { LoanedUnit, Ownership } from '@/lib/types';
 import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
 import { color, MAX_WIDTH, radius, space } from '@/theme';
@@ -29,7 +30,11 @@ export default function Home() {
   const { done, note, kind } = useLocalSearchParams<Result>();
   const navigation = useNavigation<{ setParams: (params: Result) => void }>();
   const [refreshing, setRefreshing] = useState(false);
-  useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
+  const [ownership, setOwnership] = useState<Ownership | null>(null);
+  useFocusEffect(useCallback(() => {
+    void refresh();
+    backend.ownership().then(setOwnership, () => undefined);
+  }, [refresh]));
 
   // router.setParams o an açık olan ekrana yazar; süre dolduğunda başka ekran açık olabilir.
   const clearDone = useCallback(
@@ -61,6 +66,11 @@ export default function Home() {
           {error && (
             <Notice tone="error" text={error} action={refreshing ? 'Deneniyor' : 'Tekrar dene'} onAction={pull} />
           )}
+          {ownership?.offer?.userId === me.id && (
+            <Notice text={`${ownership.owner.name} atölyeyi sana devretmek istiyor.`} action="Bak"
+              onAction={() => router.navigate('/account')} />
+          )}
+          {ownership?.deleteAt && <Notice text={`Bu atölye ${dayName(ownership.deleteAt)} silinecek.`} />}
           {!error && reminders === 'off' && (
             <Notice text="Hatırlatma gelmez: bildirim izni kapalı." action="Ayarları aç"
               onAction={() => Linking.openSettings()} />

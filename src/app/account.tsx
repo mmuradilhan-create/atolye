@@ -10,6 +10,7 @@ import { AppError, toAppError } from '@/lib/errors';
 import { roleLabel } from '@/lib/roles';
 import { loaned } from '@/lib/tools';
 import type { Ownership } from '@/lib/types';
+import { appVersion } from '@/lib/version';
 import { useMe, useSession } from '@/state/session';
 import { useTools } from '@/state/tools';
 import { color, space } from '@/theme';
@@ -89,6 +90,7 @@ export default function Account() {
           onPress={me.codeOnly && !backend.demo ? () => setLeaving(true) : signOut} />
       )}
       <Button kind="danger" icon="account-remove-outline" label="Hesabımı sil" onPress={() => setDeleting(true)} />
+      <T v="small" tint={color.quiet} style={{ textAlign: 'center' }}>{`Sürüm ${appVersion}`}</T>
     </Page>
   );
 }

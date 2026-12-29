@@ -146,6 +146,9 @@ test('kod: karekoddan, mesajın tamamından ve elle yazılandan okunur', () => {
   const install = 'https://x.co/functions/v1/install';
   assert.equal(readCode(codeLink(install, 'K7MPQ2RS')), 'K7MPQ2RS');
   assert.equal(readCode(codeLink(null, 'K7MPQ2RS')), 'K7MPQ2RS');
+  const store = `${install}?magaza=1`;
+  assert.equal(codeLink(store, 'K7MPQ2RS'), `${store}&kod=K7MPQ2RS`);
+  assert.equal(readCode(codeLink(store, 'K7MPQ2RS')), 'K7MPQ2RS');
   for (const kind of ['Davet', 'Giriş']) {
     const lines = ['Demir Atölyesi seni Atölye uygulamasına ekledi.', '', `1. Android telefona indir: ${install}`,
       '2. Uygulamayı aç, "Kodla giriş yap" seçeneğine bas.', '', `${kind} kodu: K7MPQ2RS`, 'Son kullanma: 12 Oca 14:00'];

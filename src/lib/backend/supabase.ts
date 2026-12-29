@@ -95,7 +95,8 @@ export class SupabaseBackend implements Backend {
   private queue: { path: string; resolve: (u: string) => void; reject: (e: unknown) => void }[] = [];
 
   constructor(url: string, key: string) {
-    this.installUrl = `${url}/functions/v1/install`;
+    // Adres hep bizim: iPhone mu Android mi olduğuna sunucu bakar. Mağaza sürümünün daveti APK'ya gitmez.
+    this.installUrl = `${url}/functions/v1/install${process.env.EXPO_PUBLIC_APK === '1' ? '' : '?magaza=1'}`;
     this.sessionKey = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
     this.db = createClient(url, key, {
       global: { fetch: guardFetch(key, () => this.forgetFailure()) },

@@ -6,7 +6,7 @@ let handler!: (req: Request) => Response;
 Object.assign(globalThis, { Deno: { serve: (h: typeof handler) => { handler = h; } } });
 await import('../supabase/functions/install/index.ts');
 
-const open = (agent?: string) => handler(new Request('https://x.co/functions/v1/install?kod=K7MPQ2RS',
+const open = (agent?: string, query = '?kod=K7MPQ2RS') => handler(new Request(`https://x.co/functions/v1/install${query}`,
   agent ? { headers: { 'User-Agent': agent } } : undefined));
 
 test('indirme bağlantısı Android telefonda ve bilinmeyen cihazda APK indirir', () => {
@@ -23,4 +23,10 @@ test('iPhone ve iPad APK\'ya gönderilmez', () => {
     assert.doesNotMatch(answer.headers.get('Location') ?? '', /\.apk$/);
     assert.ok(answer.status === 302 || answer.headers.get('Content-Type')?.includes('charset=utf-8'));
   }
+});
+
+test('mağaza sürümünün daveti Android\'de mağaza sayfasını açar, iPhone\'u oraya yollamaz', () => {
+  const query = '?magaza=1&kod=K7MPQ2RS';
+  assert.match(open('Mozilla/5.0 (Linux; Android 15)', query).headers.get('Location') ?? '', /^https:\/\/play\.google\.com\//);
+  assert.doesNotMatch(open('Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X)', query).headers.get('Location') ?? '', /google/);
 });

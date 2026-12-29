@@ -8,6 +8,8 @@ export type HelpItem = {
   steps?: string[];
   points?: { title?: string; text: string }[];
   note?: string;
+  /** Yalnızca Android'de görünür: iPhone uygulamasında başka telefonun adı geçemez (Apple 2.3.10). */
+  android?: { steps: string[]; note: string };
   /** Cevabın altındaki düğme: telefonun uygulama ayarları veya yeni sürüm (yalnızca Android). */
   button?: 'settings' | 'update';
 };
@@ -137,19 +139,24 @@ export const HELP: HelpGroup[] = [
         title: 'Hatırlatma gelmiyor',
         lead: 'Hatırlatma, süren dolmadan 1 saat önce ve dolduğunda gelir. Aleti getirmezsen ertesi gün bir kez daha gelir. Gelmiyorsa:',
         steps: [
-          '*Bendekiler* ekranında *İzin ver* düğmesi çıkıyorsa ona bas ve izni aç.',
           'Alttaki *Ayarları aç* düğmesine bas.',
           '*Bildirimler* satırına gir, izni aç.',
-          'Samsung telefonda geri dön, *Pil* satırına gir ve *Kısıtlanmadı* ya da *Kısıtlanmamış* yazanı seç.',
-          'Yine gelmezse telefonun ayarlarında *Pil*, sonra *Arka plan kullanım sınırları* bölümüne gir. Atölye uyuyan uygulamalar arasındaysa çıkar.',
         ],
-        note: 'Android telefonda hatırlatma kuruluyken üstte küçük bir çalar saat simgesi görünür, bu normaldir. Hesabından çıkış yaptıysan hatırlatma gelmez, yeniden giriş yap.',
+        note: 'Hesabından çıkış yaptıysan hatırlatma gelmez, yeniden giriş yap.',
+        android: {
+          steps: [
+            '*Bendekiler* ekranında *İzin ver* düğmesi çıkıyorsa ona bas ve izni aç.',
+            'Samsung telefonda *Ayarları aç* ile açılan ekranda *Pil* satırına gir ve *Kısıtlanmadı* ya da *Kısıtlanmamış* yazanı seç.',
+            'Yine gelmezse telefonun ayarlarında *Pil*, sonra *Arka plan kullanım sınırları* bölümüne gir. Atölye uyuyan uygulamalar arasındaysa çıkar.',
+          ],
+          note: 'Hatırlatma kuruluyken üstte küçük bir çalar saat simgesi görünür, bu normaldir.',
+        },
         button: 'settings',
       },
       {
         title: 'Kamera açılmıyor',
         points: [
-          { title: '“Kamera izni gerekiyor” yazıyorsa', text: 'Alttaki *Ayarları aç* düğmesine bas ve kameraya izin ver. Android telefonda *İzinler* bölümündedir.' },
+          { title: '“Kamera izni gerekiyor” yazıyorsa', text: 'Alttaki *Ayarları aç* düğmesine bas. *İzinler* satırı varsa ona gir, sonra kameraya izin ver.' },
           { title: '“Kamera açılamadı” yazıyorsa', text: 'Kamerayı kullanan başka uygulamaları kapat ve yeniden dene.' },
         ],
         button: 'settings',
@@ -157,7 +164,7 @@ export const HELP: HelpGroup[] = [
       {
         title: 'İnternet yokken çalışır mı?',
         lead: 'Hayır. Almak ve bırakmak için internet gerekir. Bulunduğun ekranı kapatma, bağlantı gelince yeniden dene.',
-        note: 'Bağlantı koparsa son bilinen liste ve saati görünür. Bağlantı gelince liste kendiliğinden yenilenir.',
+        note: 'Bağlantı koparsa son bilinen liste ve saati görünür, bağlantı gelince yenilenir. “Kayıt bitmedi” yazıyorsa ekranı kapatma, internet gelince aynı düğmeye yeniden bas. Alet iki kez kaydedilmez.',
       },
     ],
   },
@@ -191,12 +198,25 @@ export const HELP: HelpGroup[] = [
       },
       {
         title: 'Fotoğrafları kim görür?',
-        lead: 'Yalnızca senin atölyendeki kişiler. Başka atölyeler ne kayıtlarını ne fotoğraflarını görebilir.',
+        lead: 'Uygulamada yalnızca senin atölyendeki kişiler görür. Başka atölyeler ne kayıtlarını ne fotoğraflarını görebilir.',
         points: [
           { text: 'Alırken ve bırakırken çekilen fotoğrafların küçültülmüş hali, aletlerin tanınması için Claude adlı yapay zekâya gönderilir. Yanında yalnızca kayıtlı alet adları gider; hesabındaki ad, e-posta ve konum bilgisi gönderilmez.' },
           { text: 'Fotoğraf orada en fazla 30 gün geçici olarak saklanabilir. Kötüye kullanım şüphesi ve yasal zorunluluk bunun istisnasıdır.' },
         ],
         note: 'Fotoğraf çekerken kadraja insan girmemesine dikkat et.',
+      },
+      {
+        title: '“Yeni sürüm gerekli” yazıyor',
+        lead: 'Kullandığın sürüm eskimiş. *Yeni sürümü al* düğmesine bas ve kur. Yeniden giriş yapman gerekmez, kayıtların durur.',
+      },
+      {
+        title: 'Hesabımı silmek istiyorum',
+        lead: '*Bendekiler* ekranında sağ üstteki kişi simgesine, sonra *Hesabımı sil* düğmesine bas.',
+        points: [
+          { title: 'Silinen', text: 'Giriş bilgilerin, adın ve çektiğin fotoğraflar. Aletin güncel ve son görüldüğü fotoğrafı yenisi çekilene kadar durur.' },
+          { title: 'Kalan', text: 'Alet kayıtları atölyede kalır. Senin adın yerine *Ayrılan kişi* yazar.' },
+          { title: 'Üstünde alet varsa', text: 'Önce bırak. Bırakmazsan adın, alet geri alınana kadar, en çok 30 gün görünür.' },
+        ],
       },
       {
         title: 'Sorumlu ne yapar, atölye sahibi ne yapar?',
@@ -225,10 +245,10 @@ export const HELP: HelpGroup[] = [
         steps: [
           '*Yönetim* sekmesinde sağ üstteki *Kişiler*, sonra *Kişi ekle* düğmesine bas.',
           'Adını soyadını yaz, *Karekod oluştur* düğmesine bas. E-posta ve şifre gerekmez.',
-          'Kişi yanındaysa karekodu telefonunun kamerasıyla okutur, uygulama iner. Uygulamada *Kodla giriş yap*, *Karekodu okut* der ve aynı karekodu bir kez daha okutur.',
+          'Kişi yanındaysa karekodu telefonunun kamerasıyla okutur ve uygulamayı çıkan adresten indirir. Uygulamada *Kodla giriş yap*, *Karekodu okut* der ve aynı karekodu bir kez daha okutur.',
           'Uzaktaysa *Mesajla gönder* düğmesine bas. Kişi gelen mesajı kopyalar, uygulamada *Gelen mesajı yapıştır* düğmesine basar.',
         ],
-        note: 'Kod 14 gün geçerlidir ve bir kez kullanılır. Kullanılmayan kod *Bekleyen davetler* altında durur: *Kodu göster* yeniden açar, süresi dolanı *Yenile* yeniler.',
+        note: 'Kişi girince kod ekranında *Atölyeye katıldı* yazar. Kod 14 gün geçerlidir ve bir kez kullanılır. Kullanılmayan kod *Bekleyen davetler* altında durur: *Kodu göster* yeniden açar, süresi dolanı *Yenile* yeniler.',
       },
       {
         title: 'Özet ekranı ne gösterir?',
@@ -289,6 +309,14 @@ export const HELP: HelpGroup[] = [
           { title: 'Sorumlu yap', text: 'Kişinin ekranında *Yönetim* sekmesi açılır.' },
           { title: 'Hesabı kapat', text: 'Kişi artık giremez, geçmişi durur. Üstünde alet varsa önce geri alınmalı.' },
           { title: 'Atölyenin adı', text: '*Yönetim* sekmesinde sağ üstteki çark simgesine bas, adı yazıp *Adı kaydet* düğmesine bas.' },
+        ],
+      },
+      {
+        title: 'Atölyeyi başkasına devretmek ya da silmek',
+        lead: 'İkisi de atölye sahibi içindir. *Yönetim* sekmesinde sağ üstteki çark simgesine bas.',
+        points: [
+          { title: 'Atölyeyi devret', text: 'Kişiyi seç. O kişi kendi telefonunda *Hesabım* ekranından kabul eder, e-postasını ve şifresini belirler. Öneri 14 gün geçerlidir. Sen sorumlu olarak kalırsın.' },
+          { title: 'Atölyeyi sil', text: 'Aletler, geçmiş, fotoğraflar ve ekipteki herkesin hesabı silinir. 30 gün sonrasını seçersen o güne kadar vazgeçebilirsin. *Hemen sil* geri alınamaz.' },
         ],
       },
     ],

@@ -39,7 +39,7 @@ export default function Code() {
   const valid = when(new Date(until));
   const joined = useJoined(code, name, !!login);
   const steps = [
-    backend.installUrl && 'Uygulama yoksa telefonunun kamerasını karekoda tutar, uygulama iner.',
+    backend.installUrl && 'Uygulama yoksa telefonunun kamerasını karekoda tutar ve çıkan adresten indirir.',
     'Uygulamayı açar, “Kodla giriş yap” ve “Karekodu okut” der.',
     backend.installUrl ? 'Aynı karekodu bir kez daha okutur.' : 'Bu karekodu okutur.',
   ].filter(Boolean);
@@ -49,7 +49,7 @@ export default function Code() {
       login ? `${workshop} için giriş kodun hazır.` : `${workshop} seni Atölye uygulamasına ekledi.`,
       '',
       ...[
-        backend.installUrl && `Android telefona indir: ${backend.installUrl}`,
+        backend.installUrl && `Uygulamayı indir: ${backend.installUrl}`,
         'Uygulamayı aç, "Kodla giriş yap" seçeneğine bas.',
         'Bu mesajı kopyala, "Gelen mesajı yapıştır" düğmesine bas.',
       ].filter(Boolean).map((step, i) => `${i + 1}. ${step}`),

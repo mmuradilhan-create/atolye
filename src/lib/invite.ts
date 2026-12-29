@@ -22,4 +22,7 @@ export const spaced = (code: string) => `${code.slice(0, 4)} ${code.slice(4)}`;
  * Karekodun içindeki adres. Uygulama kurulu değilse telefonun kamerası bu adresten indirir,
  * kuruluysa uygulamadaki okuyucu aynı karekoddan kodu alır.
  */
-export const codeLink = (installUrl: string | null, code: string) => `${installUrl ?? 'atolye://'}?kod=${code}`;
+export const codeLink = (installUrl: string | null, code: string) => {
+  const url = installUrl ?? 'atolye://';
+  return `${url}${url.includes('?') ? '&' : '?'}kod=${code}`;
+};

@@ -19,7 +19,7 @@ export default function Join() {
   };
   const paste = async () => {
     const copied = await getStringAsync().catch(() => '');
-    go(copied, 'Kopyaladığın yazıda kod bulunamadı. Önce gelen mesajı kopyala.');
+    go(copied, 'Kopyaladığın yazıda kod bulunamadı. Gelen mesajı kopyala, telefon yapıştırmayı sorarsa izin ver.');
   };
   const submit = () => go(text, new AppError('code_invalid').message);
   return (

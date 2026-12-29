@@ -4,6 +4,7 @@ import { StyleSheet, useWindowDimensions, Vibration, View } from 'react-native';
 
 import { Camera } from '@/components/camera';
 import { NumberBadge, NumberedPhoto } from '@/components/numbered-photo';
+import { SlowNote } from '@/components/slow-note';
 import { ToolPhoto } from '@/components/tool-photo';
 import { Button, Card, Choice, Empty, Icon, Notice, Page, T } from '@/components/ui';
 import { backend } from '@/lib/backend';
@@ -191,6 +192,7 @@ export default function ReturnPhoto() {
       <Page footer={
         <>
           {error && <Notice tone="error" text={error} />}
+          {busy && <SlowNote />}
           {open.length > 0 && (
             <T v="small" tint={color.quiet} style={{ textAlign: 'center' }}>
               {`Seçim yapman gerekiyor: ${names(open)}`}

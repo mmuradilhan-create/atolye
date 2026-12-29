@@ -29,6 +29,9 @@ const SUMMARY_DAYS = 30;
 /** Otomatik tanıma hakkının bu kadarı kullanılınca haber verilir. */
 const USAGE_WARNING = 0.8;
 
+/** Bu kadar alet kaydeden kişi hâlâ tekse tek başına çalışıyordur; ona ekip kurması söylenmez. */
+const ALONE = 10;
+
 const isLate = (u: LoanedUnit) => remaining(u.dueAt).urgency === 'late';
 
 /** Kişi başına bir grup; dönüşü en yakın (veya en çok geciken) kişi başta. */
@@ -102,7 +105,7 @@ export default function Manager() {
       }}>
         {error && <Notice tone="error" text={error} action="Tekrar dene" onAction={refresh} />}
         {loading && <Loading />}
-        {!loading && !error && team !== null && (units.length === 0 || !team) && (
+        {!loading && !error && team !== null && (units.length === 0 || (!team && units.length < ALONE)) && (
           <Start tools={units.length > 0} team={team} />
         )}
         {units.length > 0 && <Status units={units} out={out} />}

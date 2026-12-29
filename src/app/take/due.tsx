@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { DueChoice } from '@/components/due-choice';
+import { SlowNote } from '@/components/slow-note';
 import { Button, Notice, Page, T } from '@/components/ui';
 import { shownName } from '@/components/unit-row';
 import { backend } from '@/lib/backend';
@@ -50,6 +51,7 @@ export default function Due() {
     <Page footer={
       <>
         {error && <Notice tone="error" text={error} />}
+        {busy && <SlowNote />}
         {!ready && !busy && (
           <Button kind="plain" label="Aletlere dön" onPress={() => router.back()} />
         )}

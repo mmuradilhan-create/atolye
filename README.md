@@ -99,24 +99,46 @@ Anthropic'in modeller sayfasındadır. Model değiştirmek için ayarı yeniden 
 
 ```bash
 npx eas-cli@latest build --profile preview --platform android   # doğrudan kurulan APK
+npx eas-cli@latest build --profile production --platform android   # Google Play paketi
+npx eas-cli@latest submit --profile production --platform android  # Play'de iç denemeye taslak olarak koyar
 npx eas-cli@latest build --profile production --platform ios    # TestFlight için
 ```
 
-`.env.local` buluta gitmez; iki `EXPO_PUBLIC_…` değerini Expo hesabındaki ortam değişkenlerine de ekle.
+`.env.local` buluta gitmez; iki `EXPO_PUBLIC_…` değerini Expo hesabındaki `preview` ve `production` ortamlarına da
+ekle. Eksikse derleme durur, çünkü adressiz uygulama herkese örnek atölyeyi açar.
+
+Play'e **ilk** paket elle yüklenir ve o ekranda uygulama imzası olarak Expo'daki anahtar verilir. Google'ın ürettiği
+anahtar seçilirse APK kuranlar uygulamayı silip yeniden kurmak zorunda kalır, girişleri de gider.
+APK ile mağaza paketi aynı sürüm sayacını kullanır; numarası mağazadakinden büyük bir APK dağıtma.
 iOS için ücretli Apple Developer hesabı gerekir; TestFlight sürümü 90 günde bir yenilenir.
 
 ### Hatırlatma izni (Android)
 
-Kapalı uygulamanın hatırlatması ancak kesin alarm izniyle zamanında gelir. `app.json` iki izin ister:
-`USE_EXACT_ALARM` kurulumda kendiliğinden verilir ama Google Play onu yalnızca alarm ve takvim uygulamalarına
-açar. Play'e yüklemeden önce sil: geriye kalan `SCHEDULE_EXACT_ALARM` iznini uygulama *Bendekiler* ekranındaki
-uyarıyla kişiden ister.
+Kapalı uygulamanın hatırlatması ancak kesin alarm izniyle zamanında gelir. APK'da `USE_EXACT_ALARM` kurulumda
+kendiliğinden verilir. Google Play onu yalnızca alarm ve takvim uygulamalarına açtığı için mağaza sürümünde yoktur
+(`app.config.js`); orada uygulama `SCHEDULE_EXACT_ALARM` iznini *Bendekiler* ekranındaki uyarıyla kişiden ister.
 
 ### Yeni sürüm
 
 Davet mesajındaki bağlantı `install` fonksiyonudur. Yeni APK çıkınca
 `supabase/functions/install/index.ts` içindeki adresi değiştirip fonksiyonu yükle:
 `npx supabase functions deploy install`. Expo'daki APK bağlantısı 14 gün sonra kapanır.
+
+iPhone'a gösterilecek adres aynı dosyadaki `IPHONE` değeridir; boşken "henüz iPhone'da yok" yazar. Mağaza
+sürümünün daveti aynı adrese `?magaza=1` ile gelir ve Android'de Google Play'e gider.
+
+## Çalıştırırken
+
+- **Hesap ve atölye silme.** Kişi hesabını, sahip atölyeyi uygulamadan siler. Dosyaları ve girişleri `delete-account`
+  siler; yarıda kalanı her gece 03:17'de `finish_deletions`, `empty-trash` fonksiyonuna tamamlatır. Bunun için bir kez:
+  `update public.app_settings set functions_url = 'https://<proje>.supabase.co/functions/v1';`
+  Yeni tablo eklerken `drop_workshop` işlevine de ekle.
+- **Eski sürümü durdurmak.** `app_settings.min_version` kabul edilen en eski sürümdür (`1.2.0` gibi). `android_url` ve
+  `ios_url` güncelleme düğmesinin adresidir. Yeni sürüm herkese açılmadan değiştirme.
+- **Hatalar.** Uygulamanın beklenmeyen hataları kişi ve atölye bilgisi olmadan `app_errors` tablosuna yazılır:
+  `select version, screen, message, sum(seen) from public.app_errors where day > current_date - 7 group by 1, 2, 3 order by 4 desc;`
+- **Yedek.** Ücretsiz planda otomatik yedek yoktur, fotoğraflar hiçbir planda yedeklenmez. Geri yüklerken önce
+  migration'lar, sonra yalnızca veri yüklenir; tersi yetkileri ve giriş tetikleyicisini kaybettirir.
 
 ## Kontroller
 
@@ -134,4 +156,4 @@ Davet mesajındaki bağlantı `install` fonksiyonudur. Yeni APK çıkınca
 | `src/lib` | Kurallar, sunucu bağlantısı, fotoğraf, hatırlatma |
 | `src/content/help.ts` | Yardım ekranının metni |
 | `supabase/migrations` | Tablolar, yetkiler ve bütün yazma işlemleri |
-| `supabase/functions` | Alet tanıma, bırakma kontrolü, kodla giriş, kurulum bağlantısı |
+| `supabase/functions` | Alet tanıma, bırakma kontrolü, sayım, kodla giriş, hesap silme, kurulum bağlantısı |

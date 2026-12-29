@@ -8,7 +8,9 @@ import { backend } from '@/lib/backend';
 import { useMe } from '@/state/session';
 import { color, radius, shadow, space } from '@/theme';
 
-const updateUrl = () => (Platform.OS === 'android' ? backend.installUrl : null);
+// Mağazadan kurulan uygulama yalnızca mağazadan güncellenir, dosya indirme düğmesi orada bulunamaz.
+const updateUrl = () =>
+  (Platform.OS === 'android' && process.env.EXPO_PUBLIC_APK === '1' ? backend.installUrl : null);
 
 export default function Help() {
   const me = useMe();
@@ -44,13 +46,14 @@ function Question({ item, first }: { item: HelpItem; first: boolean }) {
   );
 }
 
-function Answer({ item: { photos, lead, steps, points, note, button } }: { item: HelpItem }) {
+function Answer({ item: { photos, lead, steps = [], points, note, android, button } }: { item: HelpItem }) {
   const update = updateUrl();
+  const extra = Platform.OS === 'ios' ? undefined : android;
   return (
     <View style={styles.body}>
       {photos && <PhotoExamples kind={photos} />}
       {lead && <Words text={lead} />}
-      {steps?.map((s, i) => (
+      {[...steps, ...(extra?.steps ?? [])].map((s, i) => (
         <View key={s} style={styles.step}>
           <View style={styles.number}>
             <T v="small" maxFontSizeMultiplier={1.2} style={{ fontWeight: '700' }}>{i + 1}</T>
@@ -65,6 +68,7 @@ function Answer({ item: { photos, lead, steps, points, note, button } }: { item:
         </View>
       ))}
       {note && <Words text={note} tint={color.quiet} />}
+      {extra && <Words text={extra.note} tint={color.quiet} />}
       {button === 'settings' && (
         <Button kind="plain" icon="cog" label="Ayarları aç" onPress={() => Linking.openSettings()} />
       )}
