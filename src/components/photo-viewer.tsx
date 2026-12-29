@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-native';
 import {
   GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture, useSimultaneousGestures,
@@ -11,10 +11,25 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { backend } from '@/lib/backend';
 import { AppError, toAppError } from '@/lib/errors';
-import { MAX_WIDTH, space } from '@/theme';
+import { MAX_WIDTH, radius, space } from '@/theme';
 import { Button, Icon, T, type IconName } from './ui';
 
 const MAX_ZOOM = 6;
+
+/** Dokununca büyüyen fotoğraf. */
+export function PhotoButton({ label, small = false, onPress, children }: {
+  label: string; small?: boolean; onPress: () => void; children: ReactNode;
+}) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label}, fotoğrafı büyüt`}
+      onPress={onPress} style={({ pressed }) => pressed && { opacity: 0.8 }}>
+      {children}
+      {!small && (
+        <View style={styles.badge}><Icon name="magnify-plus-outline" size={20} tint="#FFFFFF" /></View>
+      )}
+    </Pressable>
+  );
+}
 
 /**
  * Fotoğrafı tam ekran açar. İki parmakla veya çift dokunarak yakınlaşır; eldivenle ya da tek elle
@@ -143,6 +158,10 @@ function Zoom({ icon, label, onPress }: { icon: IconName; label: string; onPress
 }
 
 const styles = StyleSheet.create({
+  badge: {
+    position: 'absolute', right: space.xs, bottom: space.xs, padding: space.xs,
+    borderRadius: radius.s, backgroundColor: 'rgba(0,0,0,0.6)',
+  },
   root: { flex: 1, backgroundColor: '#000000' },
   area: { flex: 1, overflow: 'hidden' },
   bar: {

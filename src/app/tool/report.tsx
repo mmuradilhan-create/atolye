@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Button, Chip, Field, Notice, Page, T } from '@/components/ui';
+import { UnitHead } from '@/components/unit-row';
 import { backend } from '@/lib/backend';
 import { toAppError } from '@/lib/errors';
-import { fullName, isLoaned } from '@/lib/tools';
+import { isLoaned } from '@/lib/tools';
 import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
 import { color, space } from '@/theme';
@@ -55,7 +56,7 @@ export default function Report() {
       </>
     }>
       <Stack.Screen options={{ title: text.title }} />
-      <T v="heading">{unit ? fullName(unit) : 'Alet'}</T>
+      {unit && <UnitHead unit={unit} />}
       <T>
         {`Alet herkese ${text.word} görünür, sorumlu da kendi listesinde görür.${
           loan ? ` Artık ${loan.holderId === me.id ? 'senin' : loan.holderName} üstünde görünmez.` : ''}`}

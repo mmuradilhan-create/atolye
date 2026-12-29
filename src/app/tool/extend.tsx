@@ -1,16 +1,14 @@
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
 
 import { DueChoice } from '@/components/due-choice';
-import { Button, Empty, Notice, Page, T } from '@/components/ui';
+import { Button, Empty, Notice, Page } from '@/components/ui';
+import { UnitHead } from '@/components/unit-row';
 import { backend } from '@/lib/backend';
 import { when } from '@/lib/dates';
 import { dueError } from '@/lib/due-error';
-import { fullName } from '@/lib/tools';
 import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
-import { color } from '@/theme';
 
 export default function Extend() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -54,12 +52,8 @@ export default function Extend() {
         <Button label="Süreyi uzat" busy={busy} disabled={!due || early} onPress={submit} />
       </>
     }>
-      <View style={{ gap: 2 }}>
-        <T v="heading">{fullName(loan)}</T>
-        <T tint={color.quiet}>
-          {`${loan.holderId === me.id ? 'Şu' : `${loan.holderName}, şu`} anki dönüş: ${when(current)}`}
-        </T>
-      </View>
+      <UnitHead unit={loan}
+        detail={`${loan.holderId === me.id ? 'Şu' : `${loan.holderName}, şu`} anki dönüş: ${when(current)}`} />
       <DueChoice value={due} onChange={setDue} after={current} />
     </Page>
   );

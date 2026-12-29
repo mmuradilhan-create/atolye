@@ -1,11 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { LastSeen } from '@/components/last-seen';
-import { PhotoViewer } from '@/components/photo-viewer';
+import { PhotoButton, PhotoViewer } from '@/components/photo-viewer';
 import { ToolPhoto } from '@/components/tool-photo';
-import { URGENCY } from '@/components/unit-row';
+import { shownName, URGENCY } from '@/components/unit-row';
 import {
   Button, Card, Empty, Icon, Loading, Notice, Page, T, type IconName,
 } from '@/components/ui';
@@ -18,7 +18,7 @@ import type { EventKind, ToolEvent, ToolStatus } from '@/lib/types';
 import { CONSUMABLE } from '../../../supabase/functions/_shared/categories';
 import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
-import { color, radius, space } from '@/theme';
+import { color, space } from '@/theme';
 
 /** Geçmiş satırı: "Ahmet Usta geri bıraktı". */
 const EVENT: Record<EventKind, { verb: string; icon: IconName; tint: string }> = {
@@ -155,7 +155,7 @@ export default function Tool() {
           </PhotoButton>
         ) : thumb}
         <View style={{ flex: 1, gap: 2 }}>
-          <T v="title">{fullName(unit)}</T>
+          <T v="title">{shownName(unit)}</T>
           <T tint={color.quiet}>{many ? `${unit.category}, numara ${unit.unitNo}` : unit.category}</T>
           {unit.status !== 'out' && (
             <View style={styles.status}>
@@ -316,27 +316,9 @@ function Warning({ text }: { text: string }) {
   );
 }
 
-function PhotoButton({ label, small = false, onPress, children }: {
-  label: string; small?: boolean; onPress: () => void; children: ReactNode;
-}) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${label}, fotoğrafı büyüt`}
-      onPress={onPress} style={({ pressed }) => pressed && { opacity: 0.8 }}>
-      {children}
-      {!small && (
-        <View style={styles.badge}><Icon name="magnify-plus-outline" size={20} tint="#FFFFFF" /></View>
-      )}
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: space.s },
   status: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.xs },
   head: { flexDirection: 'row', gap: space.m, alignItems: 'center' },
   event: { flexDirection: 'row', gap: space.m, alignItems: 'flex-start' },
-  badge: {
-    position: 'absolute', right: space.xs, bottom: space.xs, padding: space.xs,
-    borderRadius: radius.s, backgroundColor: 'rgba(0,0,0,0.6)',
-  },
 });

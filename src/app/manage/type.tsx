@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
 import { MergeConfirm, MergeTool } from '@/components/merge-tool';
+import { PhotoButton, PhotoViewer } from '@/components/photo-viewer';
 import { ToolPhoto } from '@/components/tool-photo';
 import { Button, Card, Chip, Empty, Field, Loading, Notice, Page, T } from '@/components/ui';
 import { backend } from '@/lib/backend';
@@ -40,6 +41,7 @@ function Form({ unit, type, onMerged }: {
   const [category, setCategory] = useState(type.category);
   const [sameId, setSameId] = useState<string | null>(null);
   const same = types.find((t) => t.typeId === sameId);
+  const [enlarged, setEnlarged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -66,11 +68,26 @@ function Form({ unit, type, onMerged }: {
   const changed = name.trim() !== type.name || (size.trim() || null) !== type.size
     || category !== type.category;
   const categories = [...new Set<string>([...CATEGORIES, type.category])];
+  const picture = unit.photoPath;
 
   return (
     <Page keyboardGap={240}>
+      {picture && (
+        // Doğru ad ve ölçü çoğu zaman aletin üstünde yazar; yazarken göz önünde dursun.
+        <View style={styles.unit}>
+          <PhotoButton label={fullName(unit)} onPress={() => setEnlarged(true)}>
+            <ToolPhoto path={picture} category={unit.category} size={108} />
+          </PhotoButton>
+          <T tint={color.quiet} style={{ flex: 1 }}>
+            Ölçü aletin üstünde yazıyorsa fotoğrafı büyütüp bak.
+          </T>
+        </View>
+      )}
       {type.units.length > 1 && (
         <T v="small" tint={color.quiet}>{`Bu aletten ${type.units.length} tane var. Değişiklik hepsini etkiler.`}</T>
+      )}
+      {enlarged && picture && (
+        <PhotoViewer path={picture} caption={fullName(unit)} onClose={() => setEnlarged(false)} />
       )}
       <Field label="Ad" value={name} onChangeText={(t) => { setName(t); setSameId(null); }} maxLength={80} />
       <Field label="Ölçü (varsa)" value={size} onChangeText={(t) => { setSize(t); setSameId(null); }}

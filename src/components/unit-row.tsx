@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { remaining, when } from '@/lib/dates';
 import { fullName } from '@/lib/tools';
-import type { LoanedUnit } from '@/lib/types';
+import type { LoanedUnit, ToolUnit } from '@/lib/types';
+import { useTools } from '@/state/tools';
 import { color, radius, shadow, space } from '@/theme';
 import { ToolPhoto } from './tool-photo';
 import { Icon, T } from './ui';
@@ -44,7 +45,24 @@ export function LoanRow({ unit }: { unit: LoanedUnit }) {
   );
 }
 
+/** İşlem ekranının başı: hangi alet olduğu fotoğrafından, aynısından çok varsa numarasından belli olsun. */
+export function UnitHead({ unit, detail }: { unit: ToolUnit; detail?: string }) {
+  const { units } = useTools();
+  const many = units.some((u) => u.typeId === unit.typeId && u.toolId !== unit.toolId);
+  return (
+    <View style={styles.head}>
+      <ToolPhoto path={unit.photoPath} category={unit.category} size={72} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <T v="heading">{shownName(unit)}</T>
+        {many && <T tint={color.quiet}>{`Numara ${unit.unitNo}`}</T>}
+        {detail && <T tint={color.quiet}>{detail}</T>}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: space.m, backgroundColor: color.surface,
     borderRadius: radius.m, padding: space.m, ...shadow,
