@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 
 import { backend, openSample } from '@/lib/backend';
 import { toAppError } from '@/lib/errors';
@@ -16,6 +17,9 @@ type Session = {
   /** Hesap açmadan örnek atölyeyi gezdirir; çıkmak için signOut. */
   visitSample: () => void;
 };
+
+/** İlk okuma olmadıysa bu aralıkla kendiliğinden yeniden denenir. */
+const RETRY_MS = 10_000;
 
 const Context = createContext<Session | null>(null);
 
@@ -51,10 +55,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setMe(p.active ? p : null);
         setError(p.active ? null : 'Hesabın kapatılmış. Atölye sahibiyle konuş.');
       },
-      (e) => live && setError(toAppError(e).message),
+      (e) => {
+        if (!live) return;
+        const { code, message } = toAppError(e);
+        if (code === 'not_member') setMe(null);
+        setError(message);
+      },
     );
     return () => { live = false; };
   }, [userId, attempt]);
+
+  // Uygulama açık kalırken hesap kapatılmış veya yetki değişmiş olabilir; öne gelince yeniden okunur.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setAttempt((n) => n + 1);
+    });
+    return () => sub.remove();
+  }, []);
+
+  const known = !!me && me.id === userId;
+  const stuck = !!userId && !known && error !== null;
+  useEffect(() => {
+    if (!stuck) return;
+    const timer = setInterval(() => setAttempt((n) => n + 1), RETRY_MS);
+    return () => clearInterval(timer);
+  }, [stuck]);
 
   const visitSample = useCallback(() => {
     openSample(true);
@@ -82,11 +107,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Session>(() => ({
     me: userId === undefined ? undefined
       : userId === null ? null
-      : me?.id === userId ? me : undefined,
-    error: userId ? error : null,
+      : known ? me : undefined,
+    // Kişi biliniyorsa bağlantı hatası ekranını kapatmaz; liste kendi hatasını söyler.
+    error: userId && !known ? error : null,
     refresh: () => { setError(null); setAttempt((n) => n + 1); },
     signOut, visitSample,
-  }), [userId, me, error, signOut, visitSample]);
+  }), [userId, me, known, error, signOut, visitSample]);
 
   return <Context value={value}>{children}</Context>;
 }
