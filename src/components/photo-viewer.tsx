@@ -10,7 +10,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { backend } from '@/lib/backend';
-import { toAppError } from '@/lib/errors';
+import { AppError, toAppError } from '@/lib/errors';
 import { MAX_WIDTH, space } from '@/theme';
 import { Button, Icon, T, type IconName } from './ui';
 
@@ -28,6 +28,7 @@ export function PhotoViewer({ path, caption, onClose }: {
   const [fullUrl, setFullUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     backend.photoUrl(path).then(
@@ -35,7 +36,11 @@ export function PhotoViewer({ path, caption, onClose }: {
     // Tam boyu olmayan fotoğraf küçük haliyle kalır.
     backend.fullPhotoUrl(path).then((u) => live && setFullUrl(u), () => undefined);
     return () => { live = false; };
-  }, [path]);
+  }, [path, attempt]);
+  const retry = () => {
+    setError(null);
+    setAttempt(attempt + 1);
+  };
 
   const area = useSharedValue({ width: 0, height: 0 });
   const view = useSharedValue({ scale: 1, x: 0, y: 0 });
@@ -96,15 +101,16 @@ export function PhotoViewer({ path, caption, onClose }: {
             }}>
             {!error && <ActivityIndicator size="large" color="#FFFFFF" style={StyleSheet.absoluteFill} />}
             {url && (
-              <Animated.View style={[StyleSheet.absoluteFill, zoomed]}>
+              <Animated.View key={attempt} style={[StyleSheet.absoluteFill, zoomed]}>
                 <Image source={{ uri: url, cacheKey: path }} style={StyleSheet.absoluteFill}
-                  contentFit="contain" accessibilityLabel={caption} />
+                  contentFit="contain" accessibilityLabel={caption}
+                  onError={() => setError(new AppError('photo_missing').message)} />
                 {/* Orijinali inince küçüğün üstüne oturur; o zamana kadar ekran boş kalmaz. */}
                 {fullUrl && (
                   <Image source={{ uri: fullUrl, cacheKey: `${path}#tam` }}
                     style={StyleSheet.absoluteFill} contentFit="contain" accessible={false}
                     // Yakınlaşınca ayrıntı görünsün diye ekrana göre küçültülmez.
-                    allowDownscaling={false} />
+                    allowDownscaling={false} onLoad={() => setError(null)} />
                 )}
               </Animated.View>
             )}
@@ -114,8 +120,12 @@ export function PhotoViewer({ path, caption, onClose }: {
           <T tint="#FFFFFF">{error ?? caption}</T>
           <View style={{ flexDirection: 'row', gap: space.s }}>
             <Button kind="plain" label="Kapat" icon="close" onPress={onClose} style={{ flex: 1 }} />
-            <Zoom icon="magnify-minus-outline" label="Uzaklaştır" onPress={() => step(0.5)} />
-            <Zoom icon="magnify-plus-outline" label="Yakınlaştır" onPress={() => step(2)} />
+            {error ? <Button kind="plain" label="Tekrar dene" onPress={retry} style={{ flex: 1 }} /> : (
+              <>
+                <Zoom icon="magnify-minus-outline" label="Uzaklaştır" onPress={() => step(0.5)} />
+                <Zoom icon="magnify-plus-outline" label="Yakınlaştır" onPress={() => step(2)} />
+              </>
+            )}
           </View>
         </View>
       </GestureHandlerRootView>
