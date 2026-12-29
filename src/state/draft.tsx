@@ -1,5 +1,7 @@
 import { randomUUID } from 'expo-crypto';
-import { createContext, use, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode,
+} from 'react';
 
 import { backend } from '@/lib/backend';
 import { AppError, toAppError } from '@/lib/errors';
@@ -91,7 +93,10 @@ export function DraftProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<DraftItem[]>([]);
   const [removed, setRemoved] = useState<{ item: DraftItem; at: number } | null>(null);
   const work = useRef<Work>(newWork());
-  const { types } = useTools();
+  const { types, refresh } = useTools();
+  // Tanıma saniyeler sürer; cevap gelince o anki liste kullanılır, çekildiği andaki değil.
+  const latest = useRef(types);
+  useEffect(() => { latest.current = types; }, [types]);
 
   const start = useCallback(async (raw: RawPhoto) => {
     const current = newWork(raw);
@@ -113,18 +118,24 @@ export function DraftProvider({ children }: { children: ReactNode }) {
       ]);
       if (stale()) return;
       current.recognitionId = result.recognitionId;
-      const crops = await cropPhotos(raw, result.tools.map((t) => t.box));
+      // Sunucu bu telefonda henüz görünmeyen bir kaydı tanıdıysa (az önce başkası ekledi) liste yenilenir.
+      const unseen = result.tools.some((t) =>
+        t.typeId && !latest.current.some((known) => known.typeId === t.typeId));
+      const [crops] = await Promise.all([
+        cropPhotos(raw, result.tools.map((t) => t.box)), unseen && refresh(),
+      ]);
+      const list = latest.current;
       const drafts = result.tools.map((t, i): DraftItem => {
         const key = randomUUID();
         const crop = crops[i];
         if (crop) current.crops.set(key, { photo: crop, box: t.box });
-        const known = t.typeId ? t : findType(t.name, t.size, types);
+        const known = t.typeId ? t : findType(t.name, t.size, list);
         const { name, size } = known ?? splitSize(t.name, t.size);
         const item = { name, size, typeId: known?.typeId ?? null };
         const { x, y, width, height } = t.box;
         return {
           ...item, key, category: (known ?? t).category, cropUri: crop?.uri ?? null, choice: null,
-          sure: t.sure && !sizeMissing(item, types),
+          sure: t.sure && !sizeMissing(item, list),
           // Yeri anlaşılmayan alette kutu bütün fotoğraftır; çerçevesi bir şey göstermez.
           box: x === 0 && y === 0 && width === 1 && height === 1 ? null : t.box,
         };
@@ -143,7 +154,7 @@ export function DraftProvider({ children }: { children: ReactNode }) {
     } finally {
       if (!stale()) setStatus('ready');
     }
-  }, [types]);
+  }, [refresh]);
 
   const retry = useCallback(() => {
     if (work.current.raw) void start(work.current.raw);

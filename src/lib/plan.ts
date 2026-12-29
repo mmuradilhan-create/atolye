@@ -101,8 +101,11 @@ export function planItems(items: DraftItem[], types: ToolType[], myId: string): 
   const claimed = new Map<string, number>();
   const transferred = new Set<string>();
 
-  return items.map((item) => {
-    const type = types.find((t) => t.typeId === item.typeId);
+  return items.map((drafted) => {
+    // Tanıma bittiğinde liste gelmemiş veya eskiydiyse alet kayıtsız görünür; adına yeniden bakılır.
+    const type = types.find((t) => t.typeId === drafted.typeId)
+      ?? findType(drafted.name, drafted.size, types);
+    const item = type ? { ...drafted, typeId: type.typeId } : drafted;
     const nameMissing = item.name.trim().length < 2;
     if (!type || !item.sure) {
       const choice: Choice = { kind: 'new_type' };

@@ -215,6 +215,17 @@ test('listede olmayan alet yeni tür olur; adı boşsa devam edilemez', () => {
   assert.throws(() => toTakeItem(empty, null));
 });
 
+test('liste geç gelirse kayıtlı alet yeni sanılmaz', () => {
+  // Tanıma bittiğinde liste boştu; alet ancak sonradan gelen listede var.
+  const units = [{ ...unit('a', 'available'), name: 'Çekiç' }];
+  const late = item(null, { name: 'ÇEKİÇ' });
+  assert.deepEqual(plan([late], [])[0].selected, { kind: 'new_type' });
+  const [p] = plan([late], units);
+  assert.deepEqual(toTakeItem(p, null), { kind: 'existing', typeId: 'a', photoPath: null });
+  // Hepsi başkasındaysa sessizce ikincisi açılmaz, sorulur.
+  assert.equal(plan([late], [{ ...units[0], status: 'out', holderId: 'ali' }])[0].selected, null);
+});
+
 test('geçersiz kalan seçim unutulur', () => {
   const [p] = plan([item('pense', { choice: { kind: 'transfer', toolId: 'yok' } })],
     [unit('pense', 'available')]);
