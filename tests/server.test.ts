@@ -1131,3 +1131,55 @@ test('yanlış kod denemesi sınırlıdır, doğru kod sayılmaz ve başka yeri 
   assert.equal(await from('203.0.113.7', code), 'ok');
 });
 
+test('oturum açılamazsa kod geri verilir, aynı kod yeniden geçer', async () => {
+  // Supabase'in giriş sınırı dolmuş gibi: yalnızca /verify reddedilir.
+  let refuse = true;
+  const gate = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    if (refuse && req.url!.startsWith('/auth/v1/verify')) {
+      res.writeHead(429, { 'content-type': 'application/json' });
+      res.end('{"code":"over_request_rate_limit","message":"Request rate limit reached"}');
+      return;
+    }
+    const { host, connection, 'content-length': _, ...headers } = req.headers;
+    const r = await fetch(URL + req.url, {
+      method: req.method, headers: headers as any, body: chunks.length ? Buffer.concat(chunks) : undefined,
+    });
+    res.writeHead(r.status, { 'content-type': r.headers.get('content-type') ?? 'application/json' });
+    res.end(Buffer.from(await r.arrayBuffer()));
+  });
+  await new Promise<void>((r) => gate.listen(0, '127.0.0.1', r));
+  const child = spawn('npx', ['deno', 'run', '--allow-env', '--allow-net', '--allow-read',
+    '--config', 'supabase/functions/deno.json', 'supabase/functions/enter/index.ts'], {
+    stdio: 'ignore', detached: true,
+    env: {
+      ...process.env, DENO_SERVE_ADDRESS: 'tcp:127.0.0.1:8805',
+      SUPABASE_URL: `http://127.0.0.1:${(gate.address() as AddressInfo).port}`,
+      SUPABASE_SECRET_KEYS: JSON.stringify({ default: status.SECRET_KEY }),
+      NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
+    },
+  });
+  try {
+    const go = async (code: string) => {
+      const r = await fetch('http://127.0.0.1:8805/', { method: 'POST', body: JSON.stringify({ code }) });
+      return r.json();
+    };
+    for (let i = 0; i < 100 && !await fetch('http://127.0.0.1:8805/', { method: 'OPTIONS' }).then((r) => r.ok, () => false); i++) await wait(200);
+    const tryTwice = async (code: string) => {
+      refuse = true;
+      assert.deepEqual(await go(code), { error: 'unknown' });
+      refuse = false;
+      assert.ok((await go(code)).access_token);
+      assert.deepEqual(await go(code), { error: 'code_used' });
+    };
+    await tryTwice((await boss.db.rpc('create_invite', { p_email: null, p_full_name: 'Sırada', p_role: 'member' })).data);
+    const id = sql(`select id from public.profiles where full_name = 'Sırada'`);
+    await tryTwice((await boss.db.rpc('create_login_code', { p_user_id: id })).data);
+    assert.equal(sql(`select count(*) from public.profiles where full_name = 'Sırada'`), '1');
+  } finally {
+    process.kill(-child.pid!);
+    gate.close();
+  }
+});
+

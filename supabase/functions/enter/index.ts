@@ -73,19 +73,20 @@ Deno.serve(async (req) => {
     }
   }
 
-  const link = await admin.auth.admin.generateLink({ type: "magiclink", email });
-  if (link.error) {
-    console.error("oturum anahtarı üretilmedi", link.error.message);
+  // Kod harcandı; oturum açılamazsa (Supabase'in giriş sınırı dolmuş olabilir) kişi açıkta kalmasın.
+  const giveBack = async (what: string, why?: string) => {
+    console.error(what, why);
+    const back = await admin.rpc("give_code_back", { p_code: code });
+    if (back.error) console.error("kod geri verilmedi", back.error.message);
     return json({ error: "unknown" }, 500);
-  }
+  };
+  const link = await admin.auth.admin.generateLink({ type: "magiclink", email });
+  if (link.error) return await giveBack("oturum anahtarı üretilmedi", link.error.message);
   // Ayrı istemci: oturum açan istemcinin sonraki istekleri sunucu yetkisiyle değil, kişininkiyle gider.
   const { data: { session }, error: refused } = await serverClient().auth.verifyOtp({
     type: "magiclink", token_hash: link.data.properties.hashed_token,
   });
-  if (!session) {
-    console.error("oturum açılmadı", refused?.message);
-    return json({ error: "unknown" }, 500);
-  }
+  if (!session) return await giveBack("oturum açılmadı", refused?.message);
   // Telefonu kaybolan kişinin eski telefonu açık kalmasın.
   if (found.kind === "login") {
     const out = await admin.auth.admin.signOut(session.access_token, "others");
