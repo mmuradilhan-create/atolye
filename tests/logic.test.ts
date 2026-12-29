@@ -71,7 +71,7 @@ const FAKES: Record<string, string> = {
   './backend': 'export const backend = { uploadFull };',
   './photo': 'export const fullPhoto = async (raw) => raw;',
   '@react-native-async-storage/async-storage': 'export default storage;',
-  './session': 'export const useMe = () => ({});',
+  './session': 'export const useMe = () => ({}), useSession = () => ({});',
   'expo-crypto': 'export const randomUUID = () => crypto.randomUUID();',
   '@/lib/photo': 'export const normalizePhoto = async (p) => p, cropPhotos = async () => [];',
 };

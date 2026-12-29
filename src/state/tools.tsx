@@ -11,7 +11,7 @@ import { sendFullPhotos } from '@/lib/full-photos';
 import { onReminderTap, syncReminders, type ReminderState } from '@/lib/reminders';
 import { groupTypes, loaned } from '@/lib/tools';
 import type { LoanedUnit, ToolType, ToolUnit } from '@/lib/types';
-import { useMe } from './session';
+import { useMe, useSession } from './session';
 
 /** Cevap bu sürede gelmezse liste eski sayılır ve kimse bekletilmez. Geç gelen cevap yine yazılır. */
 const SLOW_MS = 5_000;
@@ -70,6 +70,7 @@ type State = { units: ToolUnit[] | null; at: Date | null; error: string | null }
 
 export function ToolsProvider({ children }: { children: ReactNode }) {
   const me = useMe();
+  const { refresh: checkMe } = useSession();
   const path = usePathname();
   const [state, setState] = useState<State>({ units: null, at: null, error: null });
   const [reminders, setReminders] = useState<ReminderState>('on');
@@ -77,6 +78,8 @@ export function ToolsProvider({ children }: { children: ReactNode }) {
     () => backend.units(),
     (units, at) => {
       setState({ units, at, error: null });
+      // Hesap kapatıldıysa sunucu hata değil boş liste verir; sebebini kişinin kaydı söyler.
+      if (units.length === 0) checkMe();
       void sendFullPhotos(); // Sunucuya ulaşıldı; bağlantı koptuğu için bekleyen varsa sürsün.
     },
     (e) => setState((s) => ({ ...s, error: toAppError(e).message })),
