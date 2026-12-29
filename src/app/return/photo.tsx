@@ -171,7 +171,7 @@ export default function ReturnPhoto() {
       const failure = toAppError(e);
       setError(failure.code === 'loan_gone'
         ? 'Aletlerden biri artık burada görünmüyor, listeden çıkarıldı. Kalanları kontrol edip tekrar bas.'
-        : failure.code === 'offline' ? 'Kaydedilmedi, sunucuya ulaşılamadı. Biraz sonra yeniden bas.'
+        : failure.code === 'offline' ? 'Kayıt bitmedi. İnternetini kontrol edip yeniden bas.'
         : failure.message);
       await refresh();
       setBusy(false);

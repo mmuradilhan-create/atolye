@@ -38,7 +38,7 @@ export default function Due() {
     } catch (e) {
       const failure = toAppError(e);
       setError(failure.code === 'offline'
-        ? 'Kaydedilmedi, sunucuya ulaşılamadı. Biraz sonra yeniden bas.'
+        ? 'Kayıt bitmedi. İnternetini kontrol edip yeniden bas.'
         : failure.message);
       // Bu arada başkası almış olabilir; önceki ekran güncel listeyle yeniden sorsun.
       await refresh();
