@@ -1,6 +1,8 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 
-import { Button, Field, Notice, Page, T } from '@/components/ui';
+import { Button, Field, LinkButton, Notice, Page, T } from '@/components/ui';
 import { backend } from '@/lib/backend';
 import { toAppError } from '@/lib/errors';
 import { color } from '@/theme';
@@ -31,9 +33,12 @@ export default function SignIn() {
         onSubmitEditing={() => complete && submit()} />
       {error && <Notice tone="error" text={error} />}
       <Button label="Giriş yap" busy={busy} disabled={!complete} onPress={submit} />
-      <T v="small" tint={color.quiet} style={{ textAlign: 'center' }}>
-        Şifreni unuttuysan atölye sahibinden giriş kodu iste, Kodla giriş yap seçeneğiyle gir.
-      </T>
+      <View>
+        <T v="small" tint={color.quiet} style={{ textAlign: 'center' }}>
+          Şifreni unuttuysan atölye sahibinden giriş kodu iste.
+        </T>
+        <LinkButton label="Kodla giriş yap" onPress={() => router.navigate('/join')} />
+      </View>
     </Page>
   );
 }
