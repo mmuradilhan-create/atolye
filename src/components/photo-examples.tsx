@@ -57,7 +57,8 @@ function Shot({ photo, title, text, icon, tint, onPress }: {
       ) : picture}
       <View style={styles.caption}>
         {icon && <Icon name={icon} size={20} tint={tint} />}
-        <T v="strong" style={{ flex: 1 }}>{title}</T>
+        {/* Dar sütunda "Bırakırken" sığsın. */}
+        <T v="strong" maxFontSizeMultiplier={1.5} style={{ flex: 1 }}>{title}</T>
       </View>
       {text && <T v="small" tint={color.quiet}>{text}</T>}
     </View>
