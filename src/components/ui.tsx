@@ -126,7 +126,8 @@ export function Button({
       accessibilityState={{ disabled: off, busy }} disabled={off} onPress={onPress}
       style={({ pressed }) => [
         styles.button, (kind === 'plain' || kind === 'danger') && !grey && { borderColor: color.edge },
-        { backgroundColor: grey ? color.sunk : pressed ? look.down : look.bg }, style,
+        { backgroundColor: grey ? color.sunk : pressed ? look.down : look.bg },
+        pressed && styles.pressed, style,
       ]}
     >
       {busy ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} tint={fg} /> : null}
@@ -176,7 +177,7 @@ export function Chip({ label, selected = false, onPress }: {
       onPress={onPress} hitSlop={4}
       style={({ pressed }) => [
         styles.chip, selected && styles.chipOn,
-        pressed && { backgroundColor: selected ? color.greenDown : color.sunk },
+        pressed && [styles.pressed, { backgroundColor: selected ? color.greenDown : color.sunk }],
       ]}>
       <T v="small" tint={selected ? color.onGreen : color.ink}>{label}</T>
     </Pressable>
@@ -196,7 +197,8 @@ export function Choice({ label, detail, selected, onPress, multiple = false }: {
       accessibilityLabel={detail ? `${label}, ${detail}` : label}
       accessibilityState={{ checked: selected }} onPress={onPress}
       style={({ pressed }) => [
-        styles.choice, selected && styles.choiceOn, pressed && { backgroundColor: color.sunk },
+        styles.choice, selected && styles.choiceOn,
+        pressed && [styles.pressed, { backgroundColor: color.sunk }],
       ]}
     >
       <Icon name={icon} size={24} tint={selected ? color.green : color.quiet} />
@@ -280,6 +282,8 @@ const styles = StyleSheet.create({
     alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: space.m,
   },
   card: { backgroundColor: color.surface, borderRadius: radius.m, padding: space.m, ...shadow },
+  /** Basınca hafifçe içeri gider; eldivenle basan kişi düğmenin dokunuşu aldığını görür. */
+  pressed: { transform: [{ scale: 0.98 }] },
   button: {
     minHeight: 54, borderRadius: radius.m, borderWidth: 1, borderColor: 'transparent',
     paddingHorizontal: space.m, paddingVertical: space.s, gap: space.s,

@@ -11,8 +11,8 @@ export const color = {
   hint: '#66736B',
   /** Ayırma çizgisi. */
   line: '#D3DAD2',
-  /** Basılacak yerin kenarı. */
-  edge: '#AFBAB2',
+  /** Basılacak yerin kenarı; bilgi kartından ayrılsın diye çizgiden koyu (beyaza göre 3:1). */
+  edge: '#87938C',
   /** Yazı kutusunun kenarı; boş kutu parlak ışıkta da seçilsin diye koyu. */
   field: '#7C8881',
   /** Basılı ve kapalı düğmenin, fotoğrafsız aletin zemini. */
