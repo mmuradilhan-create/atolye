@@ -60,15 +60,15 @@ export default function Home() {
           {error && (
             <Notice tone="error" text={error} action={refreshing ? 'Deneniyor' : 'Tekrar dene'} onAction={pull} />
           )}
-          {reminders === 'off' && (
-            <Notice text="Telefon bildirimlere izin vermiyor, hatırlatma gelmez." action="Ayarları aç"
+          {!error && reminders === 'off' && (
+            <Notice text="Hatırlatma gelmez: bildirim izni kapalı." action="Ayarları aç"
               onAction={() => Linking.openSettings()} />
           )}
-          {reminders === 'late' && (
-            <Notice text="Hatırlatmaların zamanında gelmesi için telefonun bir izni gerekiyor. Açılan ekranda Atölye'ye izin ver."
+          {!error && reminders === 'late' && (
+            <Notice text="Hatırlatma geç gelebilir. Açılan ekranda Atölye'ye izin ver."
               action="İzin ver" onAction={() => allowExactReminders().catch(() => Linking.openSettings())} />
           )}
-          {loading && <Loading />}
+          {loading && <Loading text={error ? 'Bağlantı gelince liste kendiliğinden açılır' : undefined} />}
           {!loading && !error && mine.length === 0 && <FirstSteps />}
           {!loading && !error && units.length === 0 && (
             <>
@@ -98,7 +98,7 @@ export default function Home() {
             fg={color.onYellow} onPress={() => router.navigate('/take/camera')} />
           <Action label="Bırak" icon="keyboard-return" bg={color.green} fg={color.onGreen}
             detail={mine.length > 0 ? `Sende ${mine.length} alet var`
-              : loading || error ? 'Aldığını geri koy' : 'Sende alet yok'}
+              : loading || error ? 'Liste bekleniyor' : 'Sende alet yok'}
             disabled={mine.length === 0} onPress={() => router.navigate('/return')} />
         </View>
       </View>
@@ -150,6 +150,8 @@ function Action({ label, detail, icon, bg, fg, onPress, disabled = false }: {
   disabled?: boolean;
 }) {
   const tint = disabled ? color.quiet : fg;
+  // Çok büyük yazıda düğmeler listeye yer bırakmıyordu; açıklama orada yalnızca ekran okuyucuda kalır.
+  const { fontScale } = useWindowDimensions();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${label}. ${detail}`}
       accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
@@ -161,7 +163,7 @@ function Action({ label, detail, icon, bg, fg, onPress, disabled = false }: {
         {/* Yazı zaten büyük; sınırsız büyürse dar ekranda kelime ortadan bölünür. */}
         <T tint={tint} maxFontSizeMultiplier={1.4} style={styles.actionLabel}>{label}</T>
       </View>
-      <T v="small" tint={tint} maxFontSizeMultiplier={1.6}>{detail}</T>
+      {fontScale < 1.6 && <T v="small" tint={tint}>{detail}</T>}
     </Pressable>
   );
 }
