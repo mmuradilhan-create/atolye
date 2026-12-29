@@ -36,7 +36,7 @@ const names = (list: LoanedUnit[]) =>
 export default function ReturnPhoto() {
   const { loans = '' } = useLocalSearchParams<{ loans: string }>();
   const me = useMe();
-  const { out, refresh } = useTools();
+  const { mine: held, out, refresh } = useTools();
   const [asked] = useState(() => out.filter((u) => loans.split(',').includes(u.loanId)));
   const [shot, setShot] = useState<Shot | null>(null);
   const [check, setCheck] = useState<Check>('working');
@@ -154,9 +154,10 @@ export default function ReturnPhoto() {
         ...seen.flatMap(({ loanId, box }) => (crops[loanId] ? [{ path: crops[loanId], box }] : [])),
       ]);
       await refresh();
-      const rest = kept.length ? ` ${names(kept)} hâlâ ${own ? 'sende' : 'dışarıda'}.` : '';
+      const note = kept.length ? `${names(kept)} hâlâ ${own ? 'sende' : 'dışarıda'}`
+        : own && held.length === returning.length ? 'Üstünde alet kalmadı' : undefined;
       router.dismissTo({
-        pathname: '/', params: { done: `${returning.length} alet geri bırakıldı.${rest}` },
+        pathname: '/', params: { done: `${returning.length} alet geri bırakıldı`, note },
       });
     } catch (e) {
       const failure = toAppError(e);

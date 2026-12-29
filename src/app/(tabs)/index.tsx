@@ -1,6 +1,8 @@
 import { router, Tabs, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import {
+  AccessibilityInfo, Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View,
+} from 'react-native';
 
 import { HeaderButton, HeaderButtons } from '@/components/header-button';
 import { FirstSteps } from '@/components/photo-examples';
@@ -13,20 +15,24 @@ import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
 import { color, MAX_WIDTH, radius, space } from '@/theme';
 
-/** Onay yazısı bu süre sonunda kalkar; yoksa ertesi gün hâlâ "bugün 18:00" derdi. */
-const DONE_MS = 15_000;
+/** Onay bu süre sonunda kalkar, altındaki liste görünür. */
+const DONE_MS = 6_000;
+
+/** done: ne oldu, note: sırada ne var. kind verilmezse zemin yeşildir. */
+type Result = { done?: string; note?: string; kind?: 'take' };
 
 // Bu ekranda push yerine navigate: hızlı iki dokunuş aynı ekranı (kamerayı da) iki kez açmasın.
 export default function Home() {
   const me = useMe();
   const { units, mine, loading, error, refresh, reminders } = useTools();
-  const { done } = useLocalSearchParams<{ done?: string }>();
-  const navigation = useNavigation<{ setParams: (params: { done?: string }) => void }>();
+  const { done, note, kind } = useLocalSearchParams<Result>();
+  const navigation = useNavigation<{ setParams: (params: Result) => void }>();
   const [refreshing, setRefreshing] = useState(false);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
   // router.setParams o an açık olan ekrana yazar; süre dolduğunda başka ekran açık olabilir.
-  const clearDone = useCallback(() => navigation.setParams({ done: undefined }), [navigation]);
+  const clearDone = useCallback(
+    () => navigation.setParams({ done: undefined, note: undefined, kind: undefined }), [navigation]);
   useEffect(() => {
     if (!done) return;
     const timer = setTimeout(clearDone, DONE_MS);
@@ -49,51 +55,51 @@ export default function Home() {
           </HeaderButtons>
         ),
       }} />
-      <Page onRefresh={pull} refreshing={refreshing}>
-        {error && (
-          <Notice tone="error" text={error} action={refreshing ? 'Deneniyor' : 'Tekrar dene'} onAction={pull} />
-        )}
-        {reminders === 'off' && (
-          <Notice text="Telefon bildirimlere izin vermiyor, hatırlatma gelmez." action="Ayarları aç"
-            onAction={() => Linking.openSettings()} />
-        )}
-        {reminders === 'late' && (
-          <Notice text="Hatırlatmaların zamanında gelmesi için telefonun bir izni gerekiyor. Açılan ekranda Atölye'ye izin ver."
-            action="İzin ver" onAction={() => allowExactReminders().catch(() => Linking.openSettings())} />
-        )}
-        {loading && <Loading />}
-        {!loading && !error && mine.length === 0 && <FirstSteps />}
-        {!loading && !error && units.length === 0 && (
-          <>
-            <T tint={color.quiet}>
-              Atölyede henüz kayıtlı alet yok. Listeyi önceden girmek gerekmez, alet alındıkça oluşur.
-            </T>
-            <Button kind="plain" icon="help-circle-outline" label="Yardım" onPress={() => router.navigate('/help')} />
-            {me.role === 'manager' && (
-              <Button kind="plain" icon="account-group-outline" label="Kişiler ve davetler"
-                onPress={() => router.navigate('/manage/people')} />
-            )}
-          </>
-        )}
-        {groups(mine).map(({ title, late, list }) => (
-          <Fragment key={title}>
-            <T v="heading" tint={late ? color.red : color.ink}>{`${title} (${list.length})`}</T>
-            {list.map((u) => <LoanRow key={u.loanId} unit={u} />)}
-          </Fragment>
-        ))}
-      </Page>
+      <View style={{ flex: 1 }}>
+        <Page onRefresh={pull} refreshing={refreshing}>
+          {error && (
+            <Notice tone="error" text={error} action={refreshing ? 'Deneniyor' : 'Tekrar dene'} onAction={pull} />
+          )}
+          {reminders === 'off' && (
+            <Notice text="Telefon bildirimlere izin vermiyor, hatırlatma gelmez." action="Ayarları aç"
+              onAction={() => Linking.openSettings()} />
+          )}
+          {reminders === 'late' && (
+            <Notice text="Hatırlatmaların zamanında gelmesi için telefonun bir izni gerekiyor. Açılan ekranda Atölye'ye izin ver."
+              action="İzin ver" onAction={() => allowExactReminders().catch(() => Linking.openSettings())} />
+          )}
+          {loading && <Loading />}
+          {!loading && !error && mine.length === 0 && <FirstSteps />}
+          {!loading && !error && units.length === 0 && (
+            <>
+              <T tint={color.quiet}>
+                Atölyede henüz kayıtlı alet yok. Listeyi önceden girmek gerekmez, alet alındıkça oluşur.
+              </T>
+              <Button kind="plain" icon="help-circle-outline" label="Yardım" onPress={() => router.navigate('/help')} />
+              {me.role === 'manager' && (
+                <Button kind="plain" icon="account-group-outline" label="Kişiler ve davetler"
+                  onPress={() => router.navigate('/manage/people')} />
+              )}
+            </>
+          )}
+          {groups(mine).map(({ title, late, list }) => (
+            <Fragment key={title}>
+              <T v="heading" tint={late ? color.red : color.ink}>{`${title} (${list.length})`}</T>
+              {list.map((u) => <LoanRow key={u.loanId} unit={u} />)}
+            </Fragment>
+          ))}
+        </Page>
+        {done && <Done text={done} note={note} take={kind === 'take'} onClose={clearDone} />}
+      </View>
       {/* Tek elle, baş parmakla basılabilsin ve uzun listede de görünsün diye altta sabit. */}
       <View style={styles.bar}>
-        <View style={styles.barInner}>
-          {done && <Notice tone="done" text={done} action="Tamam" onAction={clearDone} />}
-          <View style={styles.actions}>
-            <Action label="Al" detail="Fotoğraf çek" icon="camera" bg={color.yellow}
-              fg={color.onYellow} onPress={() => router.navigate('/take/camera')} />
-            <Action label="Bırak" icon="keyboard-return" bg={color.green} fg={color.onGreen}
-              detail={mine.length > 0 ? `Sende ${mine.length} alet var`
-                : loading || error ? 'Aldığını geri koy' : 'Sende alet yok'}
-              disabled={mine.length === 0} onPress={() => router.navigate('/return')} />
-          </View>
+        <View style={styles.actions}>
+          <Action label="Al" detail="Fotoğraf çek" icon="camera" bg={color.yellow}
+            fg={color.onYellow} onPress={() => router.navigate('/take/camera')} />
+          <Action label="Bırak" icon="keyboard-return" bg={color.green} fg={color.onGreen}
+            detail={mine.length > 0 ? `Sende ${mine.length} alet var`
+              : loading || error ? 'Aldığını geri koy' : 'Sende alet yok'}
+            disabled={mine.length === 0} onPress={() => router.navigate('/return')} />
         </View>
       </View>
     </View>
@@ -110,6 +116,33 @@ function groups(mine: LoanedUnit[]) {
     { title: 'Bugün dönecek', late: false, list: rest.filter((u) => u.dueAt.toDateString() === today) },
     { title: 'Daha sonra', late: false, list: rest.filter((u) => u.dueAt.toDateString() !== today) },
   ].filter((g) => g.list.length > 0);
+}
+
+/**
+ * İşin bittiği an: kol boyu uzaktan da seçilir. Alttaki düğmeleri örtmez, acelesi olan beklemeden
+ * sıradaki işe geçer.
+ */
+function Done({ text, note, take, onClose }: {
+  text: string; note?: string; take: boolean; onClose: () => void;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const tint = take ? color.onYellow : color.onGreen;
+  const all = note ? `${text}. ${note}.` : text;
+  useEffect(() => AccessibilityInfo.announceForAccessibility(all), [all]);
+  return (
+    <ScrollView style={[StyleSheet.absoluteFill, { backgroundColor: take ? color.yellow : color.green }]}
+      contentContainerStyle={{ flexGrow: 1 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${all} Tamam`} onPress={onClose}
+        style={styles.done}>
+        <Icon name="check-circle" size={fontScale < 1.5 ? 112 : 64} tint={tint} />
+        <T tint={tint} maxFontSizeMultiplier={1.4} style={styles.doneText}>{text}</T>
+        {note && <T tint={tint} maxFontSizeMultiplier={1.4} style={styles.doneNote}>{note}</T>}
+        <View style={[styles.doneOk, { borderColor: tint }]}>
+          <T v="strong" tint={tint} maxFontSizeMultiplier={1.4}>Tamam</T>
+        </View>
+      </Pressable>
+    </ScrollView>
+  );
 }
 
 function Action({ label, detail, icon, bg, fg, onPress, disabled = false }: {
@@ -138,11 +171,22 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface, borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.line, paddingHorizontal: space.l, paddingVertical: space.m,
   },
-  barInner: { width: '100%', maxWidth: MAX_WIDTH - 2 * space.l, alignSelf: 'center', gap: space.m },
-  actions: { flexDirection: 'row', gap: space.m },
+  actions: {
+    flexDirection: 'row', gap: space.m, width: '100%', maxWidth: MAX_WIDTH - 2 * space.l,
+    alignSelf: 'center',
+  },
   action: {
     flex: 1, minHeight: 96, borderRadius: radius.l, padding: space.m, justifyContent: 'center',
   },
   actionTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.s },
   actionLabel: { fontSize: 26, lineHeight: 32, fontWeight: '800' },
+  done: {
+    flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: space.m, padding: space.l,
+  },
+  doneText: { fontSize: 28, lineHeight: 36, fontWeight: '800', textAlign: 'center' },
+  doneNote: { fontSize: 19, lineHeight: 26, textAlign: 'center' },
+  doneOk: {
+    minWidth: 128, minHeight: 48, marginTop: space.s, borderRadius: 24, borderWidth: 2,
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.l,
+  },
 });

@@ -31,7 +31,8 @@ export default function Due() {
       await save(planned, due);
       await refresh();
       router.dismissTo({
-        pathname: '/', params: { done: `${planned.length} alet kaydedildi. Dönüş: ${when(due)}.` },
+        pathname: '/',
+        params: { done: `${planned.length} alet kaydedildi`, note: `Dönüş: ${when(due)}`, kind: 'take' },
       });
     } catch (e) {
       setError(toAppError(e).message);
