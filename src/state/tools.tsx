@@ -8,7 +8,7 @@ import { backend } from '@/lib/backend';
 import { when } from '@/lib/dates';
 import { AppError, toAppError } from '@/lib/errors';
 import { sendFullPhotos } from '@/lib/full-photos';
-import { onReminderTap, syncReminders } from '@/lib/reminders';
+import { onReminderTap, syncReminders, type ReminderState } from '@/lib/reminders';
 import { groupTypes, loaned } from '@/lib/tools';
 import type { LoanedUnit, ToolType, ToolUnit } from '@/lib/types';
 import { useMe } from './session';
@@ -28,8 +28,7 @@ type Tools = {
   /** Son yenileme olmadıysa sebebi; liste varsa ne zamandan kaldığı. */
   error: string | null;
   refresh: () => Promise<void>;
-  /** Telefon bildirimlere izin vermiyor, hatırlatma gelmeyecek. */
-  remindersOff: boolean;
+  reminders: ReminderState;
 };
 
 const Context = createContext<Tools | null>(null);
@@ -73,7 +72,7 @@ export function ToolsProvider({ children }: { children: ReactNode }) {
   const me = useMe();
   const path = usePathname();
   const [state, setState] = useState<State>({ units: null, at: null, error: null });
-  const [remindersOff, setRemindersOff] = useState(false);
+  const [reminders, setReminders] = useState<ReminderState>('on');
   const [refresh] = useState(() => refresher(
     () => backend.units(),
     (units, at) => {
@@ -114,7 +113,7 @@ export function ToolsProvider({ children }: { children: ReactNode }) {
   const { mine, loading } = lists;
   useEffect(() => {
     // Örnek atölyenin aletleri için bildirim izni istenmez.
-    if (!loading && !backend.demo) void syncReminders(mine).then((ok) => setRemindersOff(!ok));
+    if (!loading && !backend.demo) void syncReminders(mine).then(setReminders);
   }, [loading, mine]);
 
   // Hatırlatmaya dokunan üstündekileri görsün; yarıda kalan alış veya bırakış bozulmasın.
@@ -123,6 +122,6 @@ export function ToolsProvider({ children }: { children: ReactNode }) {
   }), [path]);
 
   const value = useMemo<Tools>(
-    () => ({ ...lists, refresh, remindersOff }), [lists, refresh, remindersOff]);
+    () => ({ ...lists, refresh, reminders }), [lists, refresh, reminders]);
   return <Context value={value}>{children}</Context>;
 }

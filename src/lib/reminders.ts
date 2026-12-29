@@ -47,10 +47,15 @@ function planReminders(mine: LoanedUnit[]): Reminder[] {
   }).sort((a, b) => a.date.getTime() - b.date.getTime());
 }
 
+/** off: telefon bildirime izin vermiyor. late: kesin saat izni yok, telefon hatırlatmayı geciktirebilir. */
+export type ReminderState = 'on' | 'off' | 'late';
+
 let current: LoanedUnit[] = [];
 let asked = false;
 /** Bu açılışta kurulanlar. Zorla durdurulan uygulamanınkileri telefon siler, her açılışta yeniden kurulur. */
 const armed = new Set<string>();
+/** Kurulanlar kesin saatli mi? İzin sonradan açılırsa hepsi yeniden kurulur. */
+let armedExact = false;
 
 let queue: Promise<unknown> = Promise.resolve();
 /** Üst üste binen kurma ve silmeler birbirini bozmasın diye sırayla yapılır. */
@@ -60,21 +65,26 @@ function inOrder<T>(work: () => Promise<T>): Promise<T> {
   return result;
 }
 
-/** Hatırlatmalar telefonda kurulur; liste her yenilendiğinde farkı işlenir. false: bildirim izni yok. */
-export function syncReminders(mine: LoanedUnit[]): Promise<boolean> {
+/** Hatırlatmalar telefonda kurulur; liste her yenilendiğinde farkı işlenir. */
+export function syncReminders(mine: LoanedUnit[]): Promise<ReminderState> {
   current = mine;
   return inOrder(async () => {
-    if (mine !== current) return true; // Daha yenisi sırada.
+    if (mine !== current) return 'on'; // Daha yenisi sırada.
     try {
       return await sync(planReminders(mine));
     } catch (e) {
       console.warn('Hatırlatma kurulamadı', e);
-      return true;
+      return 'on';
     }
   });
 }
 
-async function sync(all: Reminder[]): Promise<boolean> {
+/** Telefonun "Alarmlar ve hatırlatıcılar" ayarını açar; dönünce liste yenilenir, hatırlatmalar yeniden kurulur. */
+export async function allowExactReminders() {
+  await Notifications.requestExactAlarmPermissionsAsync();
+}
+
+async function sync(all: Reminder[]): Promise<ReminderState> {
   const wanted = all.filter((r) => r.date.getTime() > Date.now()).slice(0, MAX);
   for (const { identifier } of await Notifications.getAllScheduledNotificationsAsync()) {
     if (wanted.some((r) => r.id === identifier)) continue;
@@ -86,7 +96,7 @@ async function sync(all: Reminder[]): Promise<boolean> {
     if (all.some((r) => r.id === request.identifier)) continue;
     await Notifications.dismissNotificationAsync(request.identifier);
   }
-  if (wanted.length === 0) return true;
+  if (wanted.length === 0) return 'on';
 
   if (Platform.OS === 'android') {
     // Android 13+ izin sorusunu ancak bir kanal varsa gösterir.
@@ -99,22 +109,30 @@ async function sync(all: Reminder[]): Promise<boolean> {
   const permission = await Notifications.getPermissionsAsync();
   if (!permission.granted) {
     // Android ilk "hayır"dan sonra yine sorulabilir der; her yenilemede sorma, açılışta bir kez yeter.
-    if (asked || !permission.canAskAgain) return false;
+    if (asked || !permission.canAskAgain) return 'off';
     asked = true;
     // Sıra cevabı beklemez, yoksa çıkış yapmak da takılırdı. Cevap gelince yeniden kurulur.
     void Notifications.requestPermissionsAsync().then(() => syncReminders(current), () => undefined);
-    return true;
+    return 'on';
   }
+  // Bu izin olmadan Android, kapalı uygulamanın hatırlatmasını bir saate kadar geciktirir (Android 12+).
+  const exact = (await Notifications.getExactAlarmPermissionsAsync()).granted;
+  if (exact !== armedExact) armed.clear();
+  armedExact = exact;
   for (const { id, date, title, body } of wanted) {
     if (armed.has(id)) continue;
     await Notifications.scheduleNotificationAsync({
       identifier: id,
       content: { title, body, sound: true },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: CHANNEL },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: CHANNEL,
+        // Çalar saat gibi kurulur, pil tasarrufu ertelemez. Karşılığında durum çubuğunda saat simgesi görünür.
+        delivery: 'alarmClock',
+      },
     });
     armed.add(id);
   }
-  return true;
+  return exact ? 'on' : 'late';
 }
 
 export function clearReminders(): Promise<void> {

@@ -105,6 +105,13 @@ npx eas-cli@latest build --profile production --platform ios    # TestFlight iç
 `.env.local` buluta gitmez; iki `EXPO_PUBLIC_…` değerini Expo hesabındaki ortam değişkenlerine de ekle.
 iOS için ücretli Apple Developer hesabı gerekir; TestFlight sürümü 90 günde bir yenilenir.
 
+### Hatırlatma izni (Android)
+
+Kapalı uygulamanın hatırlatması ancak kesin alarm izniyle zamanında gelir. `app.json` iki izin ister:
+`USE_EXACT_ALARM` kurulumda kendiliğinden verilir ama Google Play onu yalnızca alarm ve takvim uygulamalarına
+açar. Play'e yüklemeden önce sil: geriye kalan `SCHEDULE_EXACT_ALARM` iznini uygulama *Bendekiler* ekranındaki
+uyarıyla kişiden ister.
+
 ### Yeni sürüm
 
 Davet mesajındaki bağlantı `install` fonksiyonudur. Yeni APK çıkınca

@@ -7,6 +7,7 @@ import { FirstSteps } from '@/components/photo-examples';
 import { Button, Icon, Loading, Notice, Page, T, type IconName } from '@/components/ui';
 import { LoanRow } from '@/components/unit-row';
 import { remaining } from '@/lib/dates';
+import { allowExactReminders } from '@/lib/reminders';
 import type { LoanedUnit } from '@/lib/types';
 import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
@@ -18,7 +19,7 @@ const DONE_MS = 15_000;
 // Bu ekranda push yerine navigate: hızlı iki dokunuş aynı ekranı (kamerayı da) iki kez açmasın.
 export default function Home() {
   const me = useMe();
-  const { units, mine, loading, error, refresh, remindersOff } = useTools();
+  const { units, mine, loading, error, refresh, reminders } = useTools();
   const { done } = useLocalSearchParams<{ done?: string }>();
   const navigation = useNavigation<{ setParams: (params: { done?: string }) => void }>();
   const [refreshing, setRefreshing] = useState(false);
@@ -52,9 +53,13 @@ export default function Home() {
         {error && (
           <Notice tone="error" text={error} action={refreshing ? 'Deneniyor' : 'Tekrar dene'} onAction={pull} />
         )}
-        {remindersOff && (
+        {reminders === 'off' && (
           <Notice text="Telefon bildirimlere izin vermiyor, hatırlatma gelmez." action="Ayarları aç"
             onAction={() => Linking.openSettings()} />
+        )}
+        {reminders === 'late' && (
+          <Notice text="Hatırlatmaların zamanında gelmesi için telefonun bir izni gerekiyor. Açılan ekranda Atölye'ye izin ver."
+            action="İzin ver" onAction={() => allowExactReminders().catch(() => Linking.openSettings())} />
         )}
         {loading && <Loading />}
         {!loading && !error && mine.length === 0 && <FirstSteps />}

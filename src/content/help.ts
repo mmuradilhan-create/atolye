@@ -137,12 +137,13 @@ export const HELP: HelpGroup[] = [
         title: 'Hatırlatma gelmiyor',
         lead: 'Hatırlatma, süren dolmadan 1 saat önce ve dolduğunda gelir. Aleti getirmezsen ertesi gün bir kez daha gelir. Gelmiyorsa:',
         steps: [
+          '*Bendekiler* ekranında *İzin ver* düğmesi çıkıyorsa ona bas ve izni aç.',
           'Alttaki *Ayarları aç* düğmesine bas.',
           '*Bildirimler* satırına gir, izni aç.',
           'Samsung telefonda geri dön, *Pil* satırına gir ve *Kısıtlanmadı* ya da *Kısıtlanmamış* yazanı seç.',
           'Yine gelmezse telefonun ayarlarında *Pil*, sonra *Arka plan kullanım sınırları* bölümüne gir. Atölye uyuyan uygulamalar arasındaysa çıkar.',
         ],
-        note: 'Hesabından çıkış yaptıysan hatırlatma gelmez. Yeniden giriş yap.',
+        note: 'Android telefonda hatırlatma kuruluyken üstte küçük bir çalar saat simgesi görünür, bu normaldir. Hesabından çıkış yaptıysan hatırlatma gelmez, yeniden giriş yap.',
         button: 'settings',
       },
       {

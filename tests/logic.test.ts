@@ -18,7 +18,7 @@ import type { EventKind, LoanedUnit, ToolEvent, ToolStatus, ToolUnit } from '../
 
 // Hatırlatma ve yenileme kuralları telefon paketlerini ister. Onların yerine aşağıdaki sahte telefon geçer.
 const phone = {
-  granted: true, canAskAgain: true, asked: 0, answer: (_granted: boolean) => {},
+  granted: true, canAskAgain: true, exact: true, asked: 0, answer: (_granted: boolean) => {},
   scheduled: new Map<string, { title: string; body: string; date: Date }>(),
   presented: new Set<string>(), log: [] as string[],
 };
@@ -28,6 +28,8 @@ const notifications = {
   setNotificationHandler() {}, async setNotificationChannelAsync() {},
   addNotificationResponseReceivedListener: () => ({ remove() {} }),
   getPermissionsAsync: async () => ({ granted: phone.granted, canAskAgain: phone.canAskAgain }),
+  getExactAlarmPermissionsAsync: async () => ({ granted: phone.exact }),
+  requestExactAlarmPermissionsAsync: async () => { phone.exact = true; },
   requestPermissionsAsync: () => new Promise<void>((resolve) => {
     phone.asked++;
     phone.answer = (granted) => { phone.granted = granted; resolve(); };
@@ -42,6 +44,7 @@ const notifications = {
   async scheduleNotificationAsync({ identifier = `rastgele${++n}`, content, trigger }: any) {
     await later();
     phone.log.push(identifier);
+    assert.equal(trigger.delivery, 'alarmClock');
     phone.scheduled.set(identifier, { title: content.title, body: content.body, date: trigger.date });
   },
   async cancelScheduledNotificationAsync(id: string) { await later(); phone.scheduled.delete(id); },
@@ -84,7 +87,7 @@ registerHooks({
     return source === null ? next(url, context) : { format: 'module', source, shortCircuit: true };
   },
 });
-const { clearReminders, syncReminders } = await import('../src/lib/reminders.ts');
+const { allowExactReminders, clearReminders, syncReminders } = await import('../src/lib/reminders.ts');
 const { refresher } = await import('../src/state/tools.tsx');
 const { keepFull, sendFullPhotos } = await import('../src/lib/full-photos.ts');
 
@@ -362,17 +365,32 @@ test('çıkış yapınca hatırlatma kalmaz, yolda olan kurulum da geri gelmez',
 test('bildirim izni her yenilemede sorulmaz; sonradan açılırsa hatırlatmalar kurulur', async () => {
   phone.granted = false;
   const list = () => [lent('Pense', noon())];
-  assert.equal(await syncReminders([]), true);
+  assert.equal(await syncReminders([]), 'on');
   assert.equal(phone.asked, 0); // Hatırlatılacak alet yokken sorma.
   await syncReminders(list());
   await syncReminders(list()); // Soru ekrandayken gelen yenileme.
   phone.answer(false);
   await later();
-  assert.equal(await syncReminders(list()), false);
+  assert.equal(await syncReminders(list()), 'off');
   assert.equal(phone.asked, 1);
   phone.granted = true; // Telefonun ayarlarından açtı.
-  assert.equal(await syncReminders(list()), true);
+  assert.equal(await syncReminders(list()), 'on');
   assert.equal(titles().length, 3);
+  await clearReminders();
+});
+
+test('kesin saat izni yoksa uyarı çıkar; izin gelince hatırlatmalar yeniden kurulur', async () => {
+  phone.exact = false;
+  const list = () => [lent('Pense', noon())];
+  assert.equal(await syncReminders([]), 'on'); // Hatırlatılacak alet yokken uyarma.
+  assert.equal(await syncReminders(list()), 'late');
+  assert.equal(titles().length, 3); // Geç de olsa gelsin.
+  phone.log.length = 0;
+  assert.equal(await syncReminders(list()), 'late');
+  assert.equal(phone.log.length, 0);
+  await allowExactReminders();
+  assert.equal(await syncReminders(list()), 'on');
+  assert.equal(phone.log.length, 3);
   await clearReminders();
 });
 
