@@ -326,4 +326,5 @@ export class DemoBackend implements Backend {
   async deleteWorkshop(name: string) {
     if (foldText(name) !== foldText(this.workshop)) throw new AppError('name_mismatch');
   }
+  async requirements() { return { minVersion: '0', updateUrl: null }; }
 }

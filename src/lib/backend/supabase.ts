@@ -475,4 +475,12 @@ export class SupabaseBackend implements Backend {
   scheduleWorkshopDeletion(on: boolean) {
     return this.rpc('schedule_workshop_deletion', { p_on: on });
   }
+  async requirements() {
+    type Row = { min_version: string; android_url: string | null; ios_url: string | null };
+    const row = await this.rpc<Row>('app_requirements', {});
+    return {
+      minVersion: row.min_version,
+      updateUrl: Platform.OS === 'ios' ? row.ios_url : row.android_url ?? this.installUrl,
+    };
+  }
 }

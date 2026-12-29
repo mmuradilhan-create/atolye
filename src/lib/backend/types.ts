@@ -99,4 +99,6 @@ export interface Backend {
   scheduleWorkshopDeletion(on: boolean): Promise<void>;
   /** Atölyeyi ve bütün hesapları hemen siler. name: onaylamak için yazılan ad. */
   deleteWorkshop(name: string): Promise<void>;
+  /** Sunucunun kabul ettiği en eski sürüm ve yenisinin alınacağı yer. Giriş gerekmez. */
+  requirements(): Promise<{ minVersion: string; updateUrl: string | null }>;
 }

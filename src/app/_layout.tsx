@@ -6,6 +6,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Button, Loading, Notice, Page } from '@/components/ui';
+import { VersionGate } from '@/components/version-gate';
 import { AppError } from '@/lib/errors';
 import { DraftProvider } from '@/state/draft';
 import { SessionProvider, useSession } from '@/state/session';
@@ -23,9 +24,11 @@ export default function RootLayout() {
       <KeyboardProvider>
         <StatusBar style="dark" />
         <SessionProvider>
-          <Gate>
-            <Screens />
-          </Gate>
+          <VersionGate>
+            <Gate>
+              <Screens />
+            </Gate>
+          </VersionGate>
         </SessionProvider>
       </KeyboardProvider>
     </SafeAreaProvider>

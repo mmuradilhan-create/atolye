@@ -317,7 +317,7 @@ test('her tablo atölyeye göre süzülür, çağrılabilen işlevler bellidir',
   const callable = (role: string) => sql(`select string_agg(distinct proname, ' ' order by proname)
     from pg_proc where pronamespace = 'public'::regnamespace
       and has_function_privilege('${role}', oid, 'execute')`);
-  assert.equal(callable('anon'), 'workshop_signup_open');
+  assert.equal(callable('anon'), 'app_requirements workshop_signup_open');
   assert.equal(callable('authenticated'), [
     'cancel_invite', 'create_invite', 'create_login_code', 'extend_loan', 'finish_tool', 'is_admin', 'is_manager', 'is_member',
     'merge_tool_types', 'my_workshop', 'offer_workshop', 'remove_tool', 'rename_workshop', 'report_tool', 'restore_tool',
@@ -1433,4 +1433,20 @@ test('atölye silinince her şeyi gider, komşu atölye etkilenmez', async () =>
     select public.finish_deletions();
     select url from net.http_request_queue;
     rollback;`), /^http:\/\/127\.0\.0\.1:1\/empty-trash$/m);
+});
+test('en eski kabul edilen sürüm tek satırdan ayarlanır, giriş yapmadan sorulur', async () => {
+  const ask = async () => (await anon().rpc('app_requirements')).data;
+  assert.deepEqual(await ask(), { min_version: '0', android_url: null, ios_url: null });
+  const store = 'https://play.google.com/store/apps/details?id=ornek';
+  sql(`update public.app_settings set min_version = '1.10.2', android_url = '${store}'`);
+  try {
+    assert.deepEqual(await ask(), { min_version: '1.10.2', android_url: store, ios_url: null });
+    // Yanlış yazılan değer herkesi dışarıda bırakmasın.
+    for (const wrong of ["min_version = 'son'", "min_version = '1.'", "min_version = ''",
+      "android_url = 'market://ornek'"]) {
+      assert.throws(() => sql(`update public.app_settings set ${wrong}`), /check constraint/, wrong);
+    }
+  } finally {
+    sql("update public.app_settings set min_version = '0', android_url = null");
+  }
 });

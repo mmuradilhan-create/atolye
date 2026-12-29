@@ -1,4 +1,4 @@
-// Sunucuya ulaşılamayınca. Çalıştırma: node --test tests/dayanikli.test.ts
+// Sunucuya ulaşılamayınca ve sürüm eskiyince. Çalıştırma: node --test tests/dayanikli.test.ts
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -8,17 +8,23 @@ import ts from 'typescript';
 
 import { guardFetch, isDown, limitFor } from '../src/lib/backend/net.ts';
 
+const FAKES: Record<string, string> = {
+  'expo-constants': 'export default { expoConfig: { version: "1.2.0" } };',
+};
 registerHooks({
   resolve(name, context, next) {
+    if (Object.hasOwn(FAKES, name)) return { url: `sahte:${name}`, shortCircuit: true };
     return next(name.startsWith('.') && !/\.\w+$/.test(name) ? `${name}.ts` : name, context);
   },
   load(url, context, next) {
-    const source = url.includes('/src/') ? ts.transpile(readFileSync(fileURLToPath(url), 'utf8'), {
+    const source = url.startsWith('sahte:') ? FAKES[url.slice(6)]
+      : url.includes('/src/') ? ts.transpile(readFileSync(fileURLToPath(url), 'utf8'), {
         module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext,
       }) : null;
     return source === null ? next(url, context) : { format: 'module', source, shortCircuit: true };
   },
 });
+const { isOlder } = await import('../src/lib/version.ts');
 const { toAppError } = await import('../src/lib/errors.ts');
 
 const BASE = 'https://x.supabase.co';
@@ -78,4 +84,13 @@ test('cevap gelmeyen istek süresi dolunca biter ve yeniden denenmeyecek adla d�
   const photo = limitFor(`${BASE}/storage/v1/object/photos/k/2026-12/a.jpg`);
   assert.ok(photo > limitFor(`${BASE}/rest/v1/tools`));
   assert.ok(limitFor(`${BASE}/storage/v1/object/photos/k/2026-12/a-tam.jpg`) > photo);
+});
+
+test('sürümler sayı olarak karşılaştırılır', () => {
+  for (const [a, b] of [['1.9.0', '1.10.0'], ['0.2.0', '1'], ['1.2', '1.2.1'], ['0', '0.0.1']]) {
+    assert.equal(isOlder(a, b), true, `${a} < ${b}`);
+    assert.equal(isOlder(b, a), false, `${b} > ${a}`);
+  }
+  assert.equal(isOlder('1.2', '1.2.0'), false);
+  assert.equal(isOlder('1.2.0', '0'), false);
 });
