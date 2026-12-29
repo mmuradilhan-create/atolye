@@ -1073,3 +1073,12 @@ test('alet alınırken hesap kapatılamaz, Özet yazanı beklemez', async () => 
   await closing;
 });
 
+test('kullanıcı yalnızca biten malzemeye Bitti diyebilir', async () => {
+  const n = name('Akülü matkap');
+  await take(ali, [{ kind: 'new_type', name: n, category: 'Elektrikli alet' }]);
+  const [u] = await units(ali, n);
+  assert.equal((await ali.db.rpc('finish_tool', { p_tool_id: u.tool_id })).error?.message, 'not_manager');
+  assert.equal((await units(ali, n)).length, 1);
+  assert.equal((await boss.db.rpc('finish_tool', { p_tool_id: u.tool_id })).error, null);
+});
+
