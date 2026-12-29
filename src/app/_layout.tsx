@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { Stack, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
@@ -7,18 +7,24 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Button, Loading, Notice, Page } from '@/components/ui';
 import { VersionGate } from '@/components/version-gate';
+import { atScreen, sendErrors, watchCrashes } from '@/lib/error-report';
 import { AppError } from '@/lib/errors';
 import { DraftProvider } from '@/state/draft';
 import { SessionProvider, useSession } from '@/state/session';
 import { ToolsProvider } from '@/state/tools';
 import { color } from '@/theme';
 
+export { CrashScreen as ErrorBoundary } from '@/components/crash-screen';
+
 const OFFLINE = new AppError('offline').message;
 const RETRY_MS = 10_000;
 /** Dönen çark bu kadar sürerse ne beklendiği yazılır. */
 const SLOW_MS = 5_000;
 
+watchCrashes();
+
 export default function RootLayout() {
+  useEffect(() => { void sendErrors(); }, []);
   return (
     <SafeAreaProvider>
       <KeyboardProvider>
@@ -88,6 +94,8 @@ function Opening() {
 
 function Screens() {
   const { me } = useSession();
+  const screen = useSegments().join('/');
+  useEffect(() => atScreen(screen), [screen]);
   // Girince, çıkınca veya yetki kalkınca ekranı kapanan kişinin düşeceği yer.
   const start = me ? '(tabs)' : 'welcome';
   return (

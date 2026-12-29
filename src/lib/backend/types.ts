@@ -24,6 +24,14 @@ export type TakeInput = {
   recognitionId: string | null;
 };
 
+/** Kişi, atölye ve alet bilgisi taşımaz. */
+export type ErrorReport = {
+  /** render: ekran çizilemedi, fatal: uygulama kapandı, unexpected: ekranda "beklenmeyen sorun" yazdı. */
+  kind: 'render' | 'fatal' | 'unexpected';
+  screen: string; message: string; stack: string;
+  version: string; platform: string; os: string; device: string;
+};
+
 /** Ekranların bildiği tek veri kapısı. Hatalar her zaman AppError olarak gelir. */
 export interface Backend {
   /** true: sunucu yok, veriler geçici ve örnek. */
@@ -101,4 +109,6 @@ export interface Backend {
   deleteWorkshop(name: string): Promise<void>;
   /** Sunucunun kabul ettiği en eski sürüm ve yenisinin alınacağı yer. Giriş gerekmez. */
   requirements(): Promise<{ minVersion: string; updateUrl: string | null }>;
+  /** Giriş gerekmez. */
+  reportError(report: ErrorReport): Promise<void>;
 }

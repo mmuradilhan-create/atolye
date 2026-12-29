@@ -50,6 +50,10 @@ export class AppError extends Error {
   }
 }
 
+let watcher: ((e: unknown) => void) | null = null;
+/** Beklenmeyen her hatayı ayrıca bildirir. lib/error-report.ts bağlar; buradan içe aktarılsa halka olurdu. */
+export function watchErrors(listener: (e: unknown) => void) { watcher = listener; }
+
 export function toAppError(e: unknown, fallback: ErrorCode = 'unknown'): AppError {
   if (e instanceof AppError) return e;
   const message = (e as { message?: unknown } | null)?.message;
@@ -60,5 +64,6 @@ export function toAppError(e: unknown, fallback: ErrorCode = 'unknown'): AppErro
     }
   }
   console.warn('Beklenmeyen hata', e);
+  watcher?.(e);
   return new AppError(fallback, e);
 }

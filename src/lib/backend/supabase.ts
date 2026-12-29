@@ -12,7 +12,9 @@ import type {
   SummaryTool, TakeItem, ToolEvent, ToolStatus, ToolUnit,
 } from '../types';
 import { guardFetch } from './net';
-import type { Backend, NewWorkshop, Recognition, ReturnCheck, ReturnInput, TakeInput } from './types';
+import type {
+  Backend, ErrorReport, NewWorkshop, Recognition, ReturnCheck, ReturnInput, TakeInput,
+} from './types';
 
 const BUCKET = 'photos';
 /** Tam boy fotoğraf küçüğünün yanında durur; veritabanında yalnızca küçüğün yeri yazar. */
@@ -245,8 +247,9 @@ export class SupabaseBackend implements Backend {
     const { data, error } = await this.db.functions.invoke(name, { body });
     if (!error) return data as T;
     if (error instanceof FunctionsHttpError) {
-      const reply = await (error.context as Response).json().catch(() => null);
-      throw toAppError({ message: reply?.error }, 'unknown');
+      const response = error.context as Response;
+      const reply = await response.json().catch(() => null);
+      throw toAppError({ message: reply?.error ?? `${name} ${response.status}` }, 'unknown');
     }
     throw new AppError('offline', error);
   }
@@ -482,5 +485,8 @@ export class SupabaseBackend implements Backend {
       minVersion: row.min_version,
       updateUrl: Platform.OS === 'ios' ? row.ios_url : row.android_url ?? this.installUrl,
     };
+  }
+  reportError(report: ErrorReport) {
+    return this.rpc('report_error', { p_report: report });
   }
 }

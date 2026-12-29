@@ -317,7 +317,7 @@ test('her tablo atölyeye göre süzülür, çağrılabilen işlevler bellidir',
   const callable = (role: string) => sql(`select string_agg(distinct proname, ' ' order by proname)
     from pg_proc where pronamespace = 'public'::regnamespace
       and has_function_privilege('${role}', oid, 'execute')`);
-  assert.equal(callable('anon'), 'app_requirements workshop_signup_open');
+  assert.equal(callable('anon'), 'app_requirements report_error workshop_signup_open');
   assert.equal(callable('authenticated'), [
     'cancel_invite', 'create_invite', 'create_login_code', 'extend_loan', 'finish_tool', 'is_admin', 'is_manager', 'is_member',
     'merge_tool_types', 'my_workshop', 'offer_workshop', 'remove_tool', 'rename_workshop', 'report_tool', 'restore_tool',
@@ -1449,4 +1449,39 @@ test('en eski kabul edilen sürüm tek satırdan ayarlanır, giriş yapmadan sor
   } finally {
     sql("update public.app_settings set min_version = '0', android_url = null");
   }
+});
+
+test('hata kaydı oturumsuz yazılır, kimse okuyamaz, aynı hata tek satırda sayılır, dolmaz', async () => {
+  sql('truncate public.app_errors');
+  const report = {
+    kind: 'render', screen: 'tool/[id]', message: `deneme ${'x'.repeat(500)}`, stack: 'y'.repeat(5000),
+    version: '1.0.0', platform: 'android', os: '16', device: 'SM-A155F', user_id: ali.id,
+  };
+  const send = async (db: SupabaseClient, change = {}) =>
+    assert.equal((await db.rpc('report_error', { p_report: { ...report, ...change } })).error, null);
+  await send(anon());
+  await send(ali.db, { device: 'Pixel 9' });
+  await send(ali.db, { version: '1.0.1' });
+  await send(anon(), { message: '' });
+  await send(anon(), { message: null });
+  assert.equal(sql(`select string_agg(concat_ws(' ', version, seen, device, length(message), length(stack)), ', '
+    order by version) from public.app_errors`), '1.0.0 2 SM-A155F 300 800, 1.0.1 1 SM-A155F 300 800');
+  // Fazladan gönderilen bilgi hiçbir sütuna yazılmaz.
+  assert.equal(sql(`select count(*) from public.app_errors e where e::text like '%${ali.id}%'`), '0');
+  for (const db of [anon(), ali.db, boss.db]) {
+    assert.ok((await db.from('app_errors').select('*')).error);
+    assert.ok((await db.from('app_errors').insert({ fingerprint: 'x' })).error);
+  }
+
+  sql(`update public.app_errors set day = current_date - 91 where version = '1.0.1'`);
+  await send(anon(), { message: 'yeni' });
+  assert.equal(sql(`select count(*) from public.app_errors where version = '1.0.1'`), '0');
+  sql(`insert into public.app_errors
+         (fingerprint, version, platform, kind, screen, message, stack, os, device)
+       select n::text, '', '', '', '', '', '', '', '' from generate_series(1, 300) n`);
+  await send(anon(), { message: 'sınırdan sonra' });
+  await send(anon());
+  assert.equal(sql(`select count(*) from public.app_errors where message = 'sınırdan sonra'`), '0');
+  assert.equal(sql(`select seen from public.app_errors where version = '1.0.0' and length(message) = 300`), '3');
+  sql('truncate public.app_errors');
 });
