@@ -1099,3 +1099,15 @@ test('liste dolunca kaldırılan alet yer açar, listedeki ada bir tane daha ekl
   assert.equal(await add('Alet 9'), 'list_full');
 });
 
+test('özet: kaldırılan tanenin alınışı, duran taneyi kullanılıyor göstermez', async () => {
+  const usta = await openWorkshop(`raftaki-${run}@example.com`, `Raftaki ${run}`);
+  await take(usta, [{ kind: 'new_type', name: 'Mengene', category: 'Diğer' }, { kind: 'new_type', name: 'Mengene', category: 'Diğer' }]);
+  const [bir, iki] = await units(usta, 'Mengene');
+  await usta.db.rpc('return_tools', { p_loan_ids: [bir.loan_id, iki.loan_id], p_photo_path: await photo(usta) });
+  sql(`update public.loans set taken_at = now() - interval '100 days', ended_at = now() - interval '99 days',
+         due_at = now() - interval '99 days' where id = '${bir.loan_id}'`);
+  await usta.db.rpc('remove_tool', { p_tool_id: iki.tool_id });
+  const { data } = await usta.db.rpc('workshop_summary', { p_days: 30 });
+  assert.deepEqual(data.idle.map((i: any) => i.name), ['Mengene']);
+});
+
