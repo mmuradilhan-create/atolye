@@ -9,6 +9,8 @@ import { T } from './ui';
 /** Dik fotoğraf bundan uzun durmaz, kısa ekranda daha da kısalır; altındaki ilk alet de ekranda kalsın. */
 const NARROWEST = 0.96;
 const TALLEST = 0.42;
+/** Bırakırken fotoğraf düzeltilmez, yalnızca bakılır; aletlerin listesi ekranda kalsın. */
+const TALLEST_BACK = 0.32;
 
 export type Mark = { key: string; no: number; box: Box; waiting: boolean };
 
@@ -18,7 +20,7 @@ export function NumberedPhoto({ photo, marks, back = false }: {
 }) {
   const ratio = photo.width / photo.height;
   const { width, height } = useWindowDimensions();
-  const narrowest = Math.max(NARROWEST, (Math.min(width, MAX_WIDTH) - 2 * space.l) / (height * TALLEST));
+  const narrowest = Math.max(NARROWEST, (Math.min(width, MAX_WIDTH) - 2 * space.l) / (height * (back ? TALLEST_BACK : TALLEST)));
   const source = { uri: photo.uri };
   const label = marks.length > 0
     ? `Çektiğin fotoğraf, ${marks.length} alet numaralı` : 'Çektiğin fotoğraf';

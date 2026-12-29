@@ -3,11 +3,11 @@ import { useState } from 'react';
 
 import { DueChoice } from '@/components/due-choice';
 import { Button, Notice, Page, T } from '@/components/ui';
+import { shownName } from '@/components/unit-row';
 import { backend } from '@/lib/backend';
 import { when } from '@/lib/dates';
 import { toAppError } from '@/lib/errors';
 import { planItems } from '@/lib/plan';
-import { fullName } from '@/lib/tools';
 import { useDraft } from '@/state/draft';
 import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
@@ -60,10 +60,10 @@ export default function Due() {
       {/* Aletler az önce kontrol edildi; uzun liste seçenekleri aşağı itmesin. */}
       <T tint={color.quiet} numberOfLines={2}>
         {items.length > 1 && <T style={{ fontWeight: '700' }}>{`${items.length} alet: `}</T>}
-        {items.map(fullName).join(', ')}
+        {items.map(shownName).join(', ')}
       </T>
       <DueChoice value={due} onChange={setDue} />
-      {!backend.demo && reminders !== 'off' && (
+      {!backend.demo && reminders === 'on' && (
         <T v="small" tint={color.quiet}>Zamanı gelince telefonun hatırlatır.</T>
       )}
     </Page>

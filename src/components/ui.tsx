@@ -324,15 +324,15 @@ const styles = StyleSheet.create({
     borderRadius: radius.m, borderWidth: 1.5, borderColor: color.edge, backgroundColor: color.surface,
   },
   chip: {
-    minHeight: 40, justifyContent: 'center', paddingHorizontal: space.m, borderRadius: radius.l,
+    minHeight: 44, justifyContent: 'center', paddingHorizontal: space.m, borderRadius: 22,
     borderWidth: 1, borderColor: color.edge, backgroundColor: color.surface,
   },
   chipOn: { borderColor: color.green, backgroundColor: color.green },
   choiceOn: { borderColor: color.green, backgroundColor: color.greenTint },
   notice: { flexDirection: 'row', gap: space.m, padding: space.m, borderRadius: radius.m, borderWidth: 1 },
   noticeAction: {
-    alignSelf: 'flex-start', minHeight: 40, justifyContent: 'center', paddingHorizontal: space.l,
-    borderRadius: radius.l, borderWidth: 1, backgroundColor: color.surface,
+    alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingHorizontal: space.l,
+    borderRadius: 22, borderWidth: 1, backgroundColor: color.surface,
   },
   empty: {
     alignItems: 'center', justifyContent: 'center', gap: space.s, paddingVertical: space.xxl,

@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { remaining, when } from '@/lib/dates';
 import { fullName } from '@/lib/tools';
@@ -19,6 +19,8 @@ export const URGENCY = { ok: color.quiet, soon: color.amber, late: color.red } a
 /** Ana ekranda, üstümdeki bir alet. */
 export function LoanRow({ unit }: { unit: LoanedUnit }) {
   const left = remaining(unit.dueAt);
+  // Çok büyük yazıda alet adına yer kalsın.
+  const big = useWindowDimensions().fontScale >= 1.6;
   const name = fullName(unit);
   return (
     <Pressable
@@ -27,7 +29,7 @@ export function LoanRow({ unit }: { unit: LoanedUnit }) {
       onPress={() => router.navigate({ pathname: '/tool/[id]', params: { id: unit.toolId } })}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.8 }]}
     >
-      <ToolPhoto path={unit.photoPath} category={unit.category} />
+      <ToolPhoto path={unit.photoPath} category={unit.category} size={big ? 48 : 64} />
       <View style={{ flex: 1, gap: 2 }}>
         <T v="strong">{shownName(unit)}</T>
         <View style={styles.due}>
@@ -40,7 +42,7 @@ export function LoanRow({ unit }: { unit: LoanedUnit }) {
           <T v="small" tint={color.quiet}>{when(unit.dueAt)}</T>
         </View>
       </View>
-      <Icon name="chevron-right" tint={color.quiet} />
+      {!big && <Icon name="chevron-right" tint={color.quiet} />}
     </Pressable>
   );
 }

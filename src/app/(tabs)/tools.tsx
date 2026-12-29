@@ -24,7 +24,7 @@ import { color, MAX_WIDTH, radius, shadow, space } from '@/theme';
 const FILTER: Record<Filter, string> = {
   available: 'Atölyede', out: 'Dışarıda', late: 'Geciken', lost: 'Kayıp', broken: 'Bozuk',
 };
-/** Bu kadar alet tek ekrana sığar; daraltma düğmeleri yalnızca yer kaplar. */
+/** Bu kadar aletin (tane) hepsi bir bakışta görülür; daraltma düğmeleri yalnızca yer kaplar. */
 const SHORT = 8;
 /** Daha uzun listede bütün kategoriler birden görünür, yana kaydırıp aranmaz. */
 const LONG = 30;
@@ -70,6 +70,7 @@ export default function Tools() {
   const categories = countCategories(only(matches))
     .sort((a, b) => Number(b.name === activeCategory) - Number(a.name === activeCategory));
   const narrowed = !!activeCategory || !!activeFilter;
+  const few = types.reduce((n, t) => n + t.units.length, 0) <= SHORT;
   const tiles = !asked && !narrowed && types.length > LONG;
 
   const search = (text: string) => {
@@ -105,7 +106,7 @@ export default function Tools() {
         ListHeaderComponent={(
           <>
             {tiles ? <Categories list={categories} onPick={setCategory} />
-              : (narrowed || (types.length > SHORT && categories.length > 1)) && (
+              : (narrowed || (!few && categories.length > 1)) && (
               <Chips key={activeCategory}>
                 <Chip label="Hepsi" selected={!narrowed} onPress={showAll} />
                 {categories.map((c) => (
@@ -115,7 +116,7 @@ export default function Tools() {
               </Chips>
             )}
             {/* Aramada satırlar durumu zaten yazar; yer klavyeye ve sonuçlara kalsın. */}
-            {(activeFilter || (!asked && types.length > SHORT && countFilters(types).length > 1)) && (
+            {(activeFilter || (!asked && !few && countFilters(types).length > 1)) && (
               <Chips>
                 {filters.map((f) => (
                   <Chip key={f.filter} label={`${FILTER[f.filter]} ${f.count}`}

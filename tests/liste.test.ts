@@ -47,6 +47,16 @@ test('ölçü rakamı başka sayının içinde aranmaz', () => {
   assert.deepEqual(names('anahtar 15'), []);
 });
 
+test('aletin kendisi, adında o kelime geçen parçadan önce gelir', () => {
+  const list = groupTypes([
+    unit('Matkap ucu', '8 mm', 'Uç ve aksesuar'), unit('Akülü matkap', '18 V', 'Elektrikli alet'),
+    unit('Matkap', null, 'Elektrikli alet'), unit('Darbeli matkap', '750 W', 'Elektrikli alet'),
+  ]);
+  const found = (query: string) => searchTypes(query, list).map(fullName);
+  assert.deepEqual(found('matkap'), ['Matkap', 'Akülü matkap 18 V', 'Darbeli matkap 750 W', 'Matkap ucu 8 mm']);
+  assert.deepEqual(found('matkap ucu'), ['Matkap ucu 8 mm']);
+});
+
 test('harf eksiği, Türkçe karakter, tek harf hatası ve ek', () => {
   assert.deepEqual(names('torx t10'), ['Torx tornavida T10']);
   assert.deepEqual(names('pens'), ['Pense', 'Ayarlı pense 250 mm', 'Karga burun']);

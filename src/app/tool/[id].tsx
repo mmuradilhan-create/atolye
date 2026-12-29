@@ -119,7 +119,7 @@ export default function Tool() {
       await backend.finish(unit.toolId);
       router.dismissTo({
         pathname: '/',
-        params: { done: `${fullName(unit)} bitti olarak kaydedildi, Alınacaklar listesine yazıldı.` },
+        params: { done: `${fullName(unit)} bitti`, note: 'Alınacaklar listesine yazıldı' },
       });
       await refresh();
     } catch (e) {

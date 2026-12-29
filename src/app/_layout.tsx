@@ -1,6 +1,7 @@
 import { Stack, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useWindowDimensions } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -94,11 +95,12 @@ function Screens() {
   const { me } = useSession();
   const screen = useSegments().join('/');
   useEffect(() => atScreen(screen), [screen]);
+  const { fontScale } = useWindowDimensions();
   // Girince, çıkınca veya yetki kalkınca ekranı kapanan kişinin düşeceği yer.
   const start = me ? '(tabs)' : 'welcome';
   return (
     <Stack screenOptions={{
-      headerTintColor: color.ink, headerTitleStyle: { fontSize: 20, fontWeight: '700' },
+      headerTintColor: color.ink, headerTitleStyle: { fontSize: 20 * Math.min(1, 1.2 / fontScale), fontWeight: '700' },
       headerStyle: { backgroundColor: color.page },
       headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal',
       contentStyle: { backgroundColor: color.page },

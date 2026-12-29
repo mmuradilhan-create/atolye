@@ -85,11 +85,12 @@ function fit(word: string, t: SearchText): number | null {
     }
     return best;
   }
-  const at = t.words.findIndex((w) => w.startsWith(word));
-  if (at >= 0) return at === 0 ? 0 : 1;
-  if (t.name.includes(word) || t.size.includes(word)) return 2;
-  if (t.category.includes(word)) return 3;
-  return t.holders.some((h) => h.includes(word)) ? 4 : null;
+  // Türkçede aletin ne olduğunu son kelime söyler: "matkap" yazan akülü matkabı arar, matkap ucunu değil.
+  if (t.words.at(-1)!.startsWith(word)) return t.words.length === 1 ? 0 : 1;
+  if (t.words.some((w) => w.startsWith(word))) return 2;
+  if (t.name.includes(word) || t.size.includes(word)) return 3;
+  if (t.category.includes(word)) return 4;
+  return t.holders.some((h) => h.includes(word)) ? 5 : null;
 }
 
 /** Tek harf yanlış, eksik, fazla veya yer değiştirmiş; ya da sonuna ek gelmiş (penseler). */
@@ -126,7 +127,7 @@ export function searchTypes(query: string, types: ToolType[], withHolders = fals
     // 13 ile 14 ayrı alettir, rakamda hata aranmaz.
     if (good !== null || word.length < 4 || /\d/.test(word)) return good;
     const near = (names: string[]) => names.some((name) => almost(word, name));
-    return near([...t.words, t.name]) ? 5 : near([t.category, ...t.holders]) ? 8 : null;
+    return near([...t.words, t.name]) ? 6 : near([t.category, ...t.holders]) ? 9 : null;
   });
 }
 

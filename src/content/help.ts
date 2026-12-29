@@ -27,7 +27,7 @@ export const HELP: HelpGroup[] = [
           '*Bendekiler* ekranında *Al* düğmesine bas, tek fotoğraf çek.',
           'Tanınan aletler fotoğrafta numaralıdır. Numarasız kalan varsa *Alet ekle*, adı yanlışsa *Düzelt*, fazlaysa çarpıya bas. *Soruyu cevapla* çıkarsa ona bas.',
           '*Devam* düğmesine bas, geri getireceğin zamanı seç.',
-          '*Kaydet* düğmesine bas. Aletler artık senin üstünde.',
+          '*Kaydet* düğmesine bas. Sarı onay ekranı çıkınca aletler senin üstündedir.',
         ],
       },
       {
@@ -37,19 +37,19 @@ export const HELP: HelpGroup[] = [
           'Aletleri yerine koy.',
           '*Bendekiler* ekranında *Bırak* düğmesine bas. Birden fazla alet varsa bıraktıklarını seç.',
           '*Fotoğraf çek* düğmesine bas, aletleri yerindeyken çek.',
-          'Uygulama aletleri fotoğrafta arar. Eksik yoksa *Bıraktım* düğmesine bas.',
+          'Uygulama aletleri fotoğrafta arar, bulduklarını numaralar. Eksik yoksa *Bıraktım* düğmesine bas. Yeşil onay ekranı çıkınca iş bitmiştir.',
         ],
         note: 'Bu fotoğraf saklanır. Alet sonradan bulunamazsa ekranını aç: *Geçmiş* bölümünün ilk satırında en son kimin, ne zaman, nereye bıraktığı görünür. Fotoğrafa dokununca büyür, iki parmakla yakınlaşır.',
       },
       {
         title: 'İşim uzadı, süreyi nasıl uzatırım?',
-        lead: '*Bendekiler* ekranında alete dokun ve *Süreyi uzat* düğmesine bas. Yeni zamanı seç, alttaki *Süreyi uzat* düğmesiyle kaydet. Hazır zamanlar uymuyorsa *Başka bir zaman* seçeneğine bas.',
+        lead: '*Bendekiler* ekranında alete dokun ve *Süreyi uzat* düğmesine bas. Yeni zamanı seç, alttaki *Süreyi uzat* düğmesiyle kaydet. Hazır zamanlar uymuyorsa *Başka bir zaman* seçeneğine bas, gün ve saati seç.',
         note: 'Uzatmalar aletin geçmişinde görünür. Geciken aletler listede herkese kırmızı görünür.',
       },
       {
         title: 'Aradığım alet kimde?',
         lead: '*Aletler* sekmesinde adını, ölçüsünü ya da alan kişinin adını yaz. Kimde olduğunu ve ne zaman geleceğini listede görürsün.',
-        note: 'Üstteki düğmeler listeyi daraltır: kategoriler, *Atölyede*, *Dışarıda*, *Geciken*, *Kayıp*, *Bozuk*. *Hepsi* seçimi kaldırır.',
+        note: 'Üstteki düğmeler listeyi daraltır: kategoriler, *Atölyede*, *Dışarıda*, *Geciken*, *Kayıp*, *Bozuk*. *Hepsi* seçimi kaldırır. Çok az alet varken bu düğmeler çıkmaz.',
       },
     ],
   },
@@ -234,9 +234,11 @@ export const HELP: HelpGroup[] = [
         title: 'Özet ekranı ne gösterir?',
         lead: '*Yönetim* sekmesindeki *Özet* satırına bas. Son 30 veya 7 günü gösterir.',
         points: [
-          { title: 'Zamanında dönüş', text: 'Halkanın yeşil kısmı süresinde, kırmızı kısmı geç dönenlerdir. Yeterli kayıt varsa önceki dönemle karşılaştırır.' },
+          { title: 'Dönüşler', text: 'Çubuğun yeşil kısmı zamanında, kırmızı kısmı geç dönenlerdir. Yüzde ve önceki dönemle karşılaştırma, 20 dönüşten sonra çıkar.' },
+          { title: 'Kayıp, bozuk ve eksik', text: 'Bu dönemde kaç aletin kayıp ya da bozuk bildirildiği, kaçının bırakma fotoğrafında eksik çıktığı ve kaçının sonradan bulunduğu ya da onarıldığı.' },
           { title: 'Yetişmeyen aletler', text: 'İş gününün çoğunda hiçbiri atölyede kalmayan aletler. İkincisini almaya değer mi, buradan görürsün.' },
           { title: 'Geç dönen aletler', text: 'Dönüş süresi sık aşılan aletler. Süresi dolduktan sonra uzatılanlar da sayılır.' },
+          { title: 'En çok alınan aletler', text: 'En çok kullanılanlar. Bakım ve yedek için önce bunlara bak.' },
           { title: '60 gündür alınmayanlar', text: 'Yerinde duruyor mu diye bakman gereken aletler.' },
         ],
         note: 'Özet aletleri anlatır, kişi adı göstermez.',
@@ -265,7 +267,7 @@ export const HELP: HelpGroup[] = [
       },
       {
         title: 'Alınacaklar listesi nedir?',
-        lead: 'Ekibin *Bitti* dediği malzemeler *Yönetim* sekmesinde *Alınacaklar* başlığında toplanır. *Paylaş* listeyi mesaj olarak gönderir.',
+        lead: 'Ekibin *Bitti* dediği malzemeler *Yönetim* sekmesinin en altında, *Alınacaklar* başlığında toplanır. *Paylaş* listeyi mesaj olarak gönderir.',
         points: [
           { title: 'Alındı', text: 'Malzeme yeniden *Atölyede* görünür, satır kalkar. Yenisi fotoğrafla alınırsa satır kendiliğinden kalkar.' },
           { title: 'Artık alınmayacaksa', text: 'Malzemenin adına, sonra *Alınmayacak, çıkar* düğmesine bas.' },
@@ -281,7 +283,7 @@ export const HELP: HelpGroup[] = [
       },
       {
         title: 'Giriş kodu, sorumlu atama, hesap kapatma, atölyenin adı',
-        lead: 'Bunları yalnızca atölye sahibi yapar. İlk üçü için *Kişiler* ekranında kişinin yanındaki *Düzenle* düğmesine bas.',
+        lead: 'Bunları yalnızca atölye sahibi yapar. İlk üçü için *Kişiler* ekranında kişinin adına dokun.',
         points: [
           { title: 'Giriş kodu ver', text: 'Telefonu değişen ya da şifresini unutan kişi içindir. Karekodu okutur ya da *Mesajla gönder* ile iletirsin. Kod 1 gün geçerlidir, kişi girince eski telefonundaki oturum kapanır.' },
           { title: 'Sorumlu yap', text: 'Kişinin ekranında *Yönetim* sekmesi açılır.' },

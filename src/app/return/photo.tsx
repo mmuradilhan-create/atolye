@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, Vibration, View } from 'react-native';
 
 import { Camera } from '@/components/camera';
@@ -48,6 +48,8 @@ export default function ReturnPhoto() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const turn = useRef(0);
+  // Ekrandan çıkanın telefonu sonradan titremesin.
+  useEffect(() => () => { turn.current++; }, []);
   /** Kayıt yarıda kalırsa ikinci denemede aynı fotoğraf gider; sunucu tekrarı böyle anlar. */
   const uploaded = useRef(new Map<Photo, string>());
 
