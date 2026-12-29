@@ -16,6 +16,9 @@ type Peek = {
   by: string | null;
 };
 
+/** E-postasız hesapların adresi (create_invite). */
+const NO_EMAIL = "@kod.atolye.invalid";
+
 /** Yanlış deneme sınırı için isteğin geldiği yerin özeti; adresin kendisi saklanmaz. */
 async function source(req: Request): Promise<string | null> {
   // x-forwarded-for'un başını gönderen yazabilir, sonunu Supabase ekler.
@@ -80,7 +83,15 @@ Deno.serve(async (req) => {
     if (back.error) console.error("kod geri verilmedi", back.error.message);
     return json({ error: "unknown" }, 500);
   };
-  const link = await admin.auth.admin.generateLink({ type: "magiclink", email });
+  const makeKey = () => admin.auth.admin.generateLink({ type: "magiclink", email });
+  let link = await makeKey();
+  // E-postasız hesabın şifresi yoktur; eski telefonu eline geçiren bir şifre koyduysa geçmesin.
+  // Şifre değişince üretilmiş anahtar da geçersiz olur, yenisi gerekir.
+  if (!link.error && found.kind === "login" && email.endsWith(NO_EMAIL)) {
+    const reset = await admin.auth.admin.updateUserById(link.data.user.id, { password: crypto.randomUUID() });
+    if (reset.error) return await giveBack("eski şifre silinmedi", reset.error.message);
+    link = await makeKey();
+  }
   if (link.error) return await giveBack("oturum anahtarı üretilmedi", link.error.message);
   // Ayrı istemci: oturum açan istemcinin sonraki istekleri sunucu yetkisiyle değil, kişininkiyle gider.
   const { data: { session }, error: refused } = await serverClient().auth.verifyOtp({

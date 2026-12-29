@@ -1183,3 +1183,20 @@ test('oturum açılamazsa kod geri verilir, aynı kod yeniden geçer', async () 
   }
 });
 
+test('eski telefonda konan şifre, yeni giriş kodundan sonra geçmez', async () => {
+  const eski = (await enter((await boss.db.rpc('create_invite',
+    { p_email: null, p_full_name: 'Telefonu Çalınan', p_role: 'member' })).data)) as User;
+  assert.equal((await eski.db.auth.updateUser({ password: 'calinti-1234' })).error, null);
+  const again = () => anon().auth.signInWithPassword({ email: eski.email, password: 'calinti-1234' });
+  assert.equal((await again()).error, null);
+  const yeni = await enter((await boss.db.rpc('create_login_code', { p_user_id: eski.id })).data);
+  assert.equal(typeof yeni, 'object');
+  assert.equal((await again()).error?.code, 'invalid_credentials');
+  assert.equal((await (yeni as User).db.auth.refreshSession()).error, null);
+
+  // E-postayla giren kişinin kendi şifresi yerinde kalır.
+  const sifreli = await worker('sifreli');
+  await enter((await boss.db.rpc('create_login_code', { p_user_id: sifreli.id })).data);
+  assert.equal((await anon().auth.signInWithPassword({ email: sifreli.email, password: 'atolye-1234' })).error, null);
+});
+
