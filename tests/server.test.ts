@@ -1012,3 +1012,64 @@ test('atölye açma kapalıyken davetsiz açılmaz, açıkken açan kişi sahibi
   assert.equal((await ali.db.from('workshops').select('name')).data![0].name, `Yeni ${run}`);
   assert.equal(sql(`select count(*) from public.workshops where name = 'Yeni ${run}'`), '1');
 });
+
+// ------------------------------------------------- sağlamlık: yarış, yetki, sınırlar, fotoğraf
+
+/** Bir işlemi kişinin yetkisiyle yapar ve sonucu yazmadan önce bekletir; yarışı şansa bırakmaz. */
+function hold(u: User, query: string, seconds: number): Promise<void> {
+  const child = spawn('psql', [status.DB_URL, '-v', 'ON_ERROR_STOP=1', '-qtAc', `begin;
+    select set_config('request.jwt.claims', '{"sub":"${u.id}","role":"authenticated"}', true);
+    set local role authenticated; ${query}; select pg_sleep(${seconds}); commit;`], { stdio: 'ignore' });
+  return new Promise((done, fail) => child.on('exit', (c) => (c === 0 ? done() : fail(new Error(query)))));
+}
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const worker = async (who: string) => join(`${who}-${run}@example.com`, (await boss.db.rpc('create_invite',
+  { p_email: `${who}-${run}@example.com`, p_full_name: who, p_role: 'member' })).data);
+
+test('aynı atölyede aynı anda yapılan işlemler birbirini kilitlemez', async () => {
+  const can = await worker('can');
+  const names = Array.from({ length: 12 }, (_, i) => name(`Çapraz ${i}`));
+  for (let i = 0; i < 6; i++) {
+    const both = await Promise.all([[ali, names], [can, [...names].reverse()]].map(([u, list]) =>
+      take(u as User, (list as string[]).map((n) => ({ kind: 'new_type', name: n, category: 'Diğer' })))));
+    assert.deepEqual(both.map((r) => r.error), [null, null]);
+  }
+  const n = name('Elden ele');
+  await take(ali, [{ kind: 'new_type', name: n, category: 'Diğer' }]);
+  for (let i = 0; i < 25; i++) {
+    const [u] = await units(ali, n);
+    const [holder, other] = u.holder_id === ali.id ? [ali, can] : [can, ali];
+    const [mine, theirs] = [await photo(holder), await photo(other)];
+    const [back, over] = await Promise.all([
+      holder.db.rpc('return_tools', { p_loan_ids: [u.loan_id], p_photo_path: mine }),
+      other.db.rpc('take_tools', { p_photo_path: theirs, p_due_at: soon(), p_items: [{ kind: 'transfer', tool_id: u.tool_id }] }),
+    ]);
+    assert.equal(over.error, null);
+    assert.ok([undefined, 'loan_gone'].includes(back.error?.message), back.error?.message);
+  }
+});
+
+test('alet alınırken hesap kapatılamaz, Özet yazanı beklemez', async () => {
+  const usta = await worker('yaris');
+  const taking = hold(usta, `select public.take_tools('${await photo(usta)}', now() + interval '1 day',
+    '[{"kind":"new_type","name":"${name('Yarış')}"}]')`, 2);
+  await wait(700);
+  const t = Date.now();
+  assert.equal((await boss.db.rpc('workshop_summary', { p_days: 30 })).error, null);
+  assert.ok(Date.now() - t < 900, 'Özet beklememeli');
+  assert.equal((await boss.db.rpc('set_member', { p_user_id: usta.id, p_role: 'member', p_active: false })).error?.message,
+    'member_has_tools');
+  await taking;
+
+  // Tersi: beklerken hesabı kapanan kişi alamaz.
+  await usta.db.rpc('return_tools',
+    { p_loan_ids: [(await units(boss, name('Yarış')))[0].loan_id], p_photo_path: await photo(usta) });
+  const path = await photo(usta);
+  const closing = hold(boss, `select public.set_member('${usta.id}', 'member', false)`, 1);
+  await wait(500);
+  const late = await usta.db.rpc('take_tools',
+    { p_photo_path: path, p_due_at: soon(), p_items: [{ kind: 'new_type', name: name('Geç'), category: 'Diğer' }] });
+  assert.equal(late.error?.message, 'not_member');
+  await closing;
+});
+
