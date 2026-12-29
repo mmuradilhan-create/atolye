@@ -31,6 +31,14 @@ export type CodeOwner = {
   email: string | null;
 };
 
+/** Atölyenin sahibi, bekleyen devir önerisi ve silineceği gün. */
+export type Ownership = {
+  owner: { id: string; name: string };
+  /** Yalnızca atölye sahibi ve önerilen kişi görür. */
+  offer: { userId: string; name: string; until: Date } | null;
+  deleteAt: Date | null;
+};
+
 export type SummaryTool = { toolId: string; name: string; size: string | null };
 /** Atölyenin bir dönemi. Bilerek kişi adı taşımaz. */
 export type Summary = {

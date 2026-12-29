@@ -1,5 +1,5 @@
 import type {
-  Checked, CodeOwner, Detection, Invite, Me, Photo, PhotoUsage, Profile, Role, ShoppingItem, Summary,
+  Checked, CodeOwner, Detection, Invite, Me, Ownership, Photo, PhotoUsage, Profile, Role, ShoppingItem, Summary,
   TakeItem, ToolEvent, ToolUnit,
 } from '../types';
 
@@ -87,4 +87,16 @@ export interface Backend {
   setMember(userId: string, role: Role, active: boolean): Promise<void>;
   /** Telefonu değişen kişi için tek kullanımlık kod. */
   loginCode(userId: string): Promise<string>;
+
+  /** Kendi hesabını siler. Atölye sahibi önce atölyeyi devretmeli ya da silmelidir. */
+  deleteAccount(): Promise<void>;
+  ownership(): Promise<Ownership>;
+  /** Atölyeyi birine önerir. null: sahip öneriyi geri alır ya da önerilen kişi istemez. */
+  offerWorkshop(userId: string | null): Promise<void>;
+  /** Önerilen atölyeyi devralır; bundan sonra bu e-posta ve şifreyle girer. */
+  takeOver(email: string, password: string): Promise<void>;
+  /** 30 gün sonra silinmek üzere işaretler; false vazgeçer. */
+  scheduleWorkshopDeletion(on: boolean): Promise<void>;
+  /** Atölyeyi ve bütün hesapları hemen siler. name: onaylamak için yazılan ad. */
+  deleteWorkshop(name: string): Promise<void>;
 }

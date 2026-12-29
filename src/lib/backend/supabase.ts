@@ -6,7 +6,7 @@ import { AppState, Platform } from 'react-native';
 import { AppError, type ErrorCode, toAppError } from '../errors';
 import { INVITE_DAYS } from '../invite';
 import type {
-  Box, Checked, CodeOwner, EventKind, Me, Photo, PhotoUsage, Profile, Role, ShoppingItem, Summary,
+  Box, Checked, CodeOwner, EventKind, Me, Ownership, Photo, PhotoUsage, Profile, Role, ShoppingItem, Summary,
   SummaryTool, TakeItem, ToolEvent, ToolStatus, ToolUnit,
 } from '../types';
 import type { Backend, NewWorkshop, Recognition, ReturnCheck, ReturnInput, TakeInput } from './types';
@@ -404,5 +404,47 @@ export class SupabaseBackend implements Backend {
   }
   loginCode(userId: string) {
     return this.rpc<string>('create_login_code', { p_user_id: userId });
+  }
+
+  deleteAccount() { return this.erase({}); }
+  deleteWorkshop(name: string) { return this.erase({ workshop: name }); }
+  private async erase(what: { workshop?: string }) {
+    try {
+      await this.call('delete-account', what);
+    } catch (e) {
+      // Önceki denemenin cevabı telefona ulaşmamışsa hesap zaten yoktur.
+      if (toAppError(e).code !== 'not_member') throw e;
+    }
+  }
+  async ownership(): Promise<Ownership> {
+    type Offer = { user_id: string; created_at: string; person: { full_name: string } };
+    // Devir önerisi davet kadar geçerlidir (veritabanındaki accept_workshop ile aynı).
+    const since = new Date(Date.now() - INVITE_DAYS * DAY).toISOString();
+    const [owner, offer, workshop] = await Promise.all([
+      run(this.db.from('profiles').select('id, full_name').eq('is_admin', true)
+        .returns<{ id: string; full_name: string }[]>().single()),
+      run(this.db.from('workshop_offers').select('user_id, created_at, person:profiles(full_name)')
+        .gt('created_at', since).returns<Offer[]>().maybeSingle()),
+      run(this.db.from('workshops').select('delete_at').returns<{ delete_at: string | null }[]>().single()),
+    ]);
+    return {
+      owner: { id: owner!.id, name: owner!.full_name },
+      offer: offer && {
+        userId: offer.user_id, name: offer.person.full_name,
+        until: new Date(new Date(offer.created_at).getTime() + INVITE_DAYS * DAY),
+      },
+      deleteAt: date(workshop!.delete_at),
+    };
+  }
+  offerWorkshop(userId: string | null) {
+    return this.rpc('offer_workshop', { p_user_id: userId });
+  }
+  async takeOver(email: string, password: string) {
+    await this.call('take-over', { email, password });
+    // Şifre değişince sunucu eski oturumları kapatır.
+    await this.signIn(email, password);
+  }
+  scheduleWorkshopDeletion(on: boolean) {
+    return this.rpc('schedule_workshop_deletion', { p_on: on });
   }
 }

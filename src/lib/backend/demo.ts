@@ -2,9 +2,9 @@
 // fotoğraflar çizimdir, sunucuya hiçbir şey gitmez.
 import { AppError } from '../errors';
 import { SAMPLE_TOOLS, samplePath, sampleUrl } from '../sample';
-import { typeKey } from '../tools';
+import { foldText, typeKey } from '../tools';
 import type {
-  Checked, CodeOwner, Detection, EventKind, Invite, Me, Photo, Profile, Role, ShoppingItem, Summary,
+  Checked, CodeOwner, Detection, EventKind, Invite, Me, Ownership, Photo, Profile, Role, ShoppingItem, Summary,
   ToolEvent, ToolUnit,
 } from '../types';
 import type { Backend, NewWorkshop, ReturnCheck, ReturnInput, TakeInput } from './types';
@@ -314,4 +314,16 @@ export class DemoBackend implements Backend {
     Object.assign(this.team.find((p) => p.id === userId) ?? {}, { role, active });
   }
   async loginCode() { return `RNEK${1000 + counter++}`; }
+
+  private future: Omit<Ownership, 'owner'> = { offer: null, deleteAt: null };
+  async deleteAccount() { throw new AppError('owner_first'); }
+  async ownership() { return { ...this.future, owner: { id: ME, name: this.nameOf(ME) } }; }
+  async offerWorkshop(userId: string | null) {
+    this.future.offer = userId ? { userId, name: this.nameOf(userId), until: ago(-14 * DAY) } : null;
+  }
+  async takeOver() { throw new AppError('offer_gone'); }
+  async scheduleWorkshopDeletion(on: boolean) { this.future.deleteAt = on ? ago(-30 * DAY) : null; }
+  async deleteWorkshop(name: string) {
+    if (foldText(name) !== foldText(this.workshop)) throw new AppError('name_mismatch');
+  }
 }
