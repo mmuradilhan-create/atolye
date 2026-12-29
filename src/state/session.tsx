@@ -36,6 +36,12 @@ export function useMe(): Me {
   return me;
 }
 
+/** Telefon başkasına geçerse atölyenin hatırlatmaları ve fotoğrafları içinde kalmasın. */
+async function forget() {
+  await clearReminders();
+  void Image.clearDiskCache().catch(() => undefined);
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [userId, setUserId] = useState<string | null | undefined>(undefined);
   const [me, setMe] = useState<Me | null>(null);
@@ -44,7 +50,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [sample, setSample] = useState(false);
 
   // Örnek atölyeye girip çıkınca veri kapısı değişir, oturum yeniden dinlenir.
-  useEffect(() => backend.onSession(setUserId), [sample]);
+  useEffect(() => {
+    let last: string | null = null;
+    return backend.onSession((id) => {
+      // Oturum "Çıkış yap" denmeden de bitebilir: kişi başka telefondan kodla girmiştir.
+      if (last && !id) void forget();
+      last = id;
+      setUserId(id);
+    });
+  }, [sample]);
 
   useEffect(() => {
     if (!userId) return;
@@ -96,10 +110,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       openSample(false);
       return;
     }
-    await clearReminders();
+    await forget();
     await backend.signOut();
-    // Telefon başkasına geçerse atölyenin fotoğrafları içinde kalmasın.
-    void Image.clearDiskCache().catch(() => undefined);
     setMe(null);
     setError(null);
   }, [sample]);
