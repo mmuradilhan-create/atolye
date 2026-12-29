@@ -1,7 +1,8 @@
 import { router, Tabs, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import {
-  AccessibilityInfo, Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View,
+  AccessibilityInfo, Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions,
+  Vibration, View,
 } from 'react-native';
 
 import { HeaderButton, HeaderButtons } from '@/components/header-button';
@@ -128,7 +129,10 @@ function Done({ text, note, take, onClose }: {
   const { fontScale } = useWindowDimensions();
   const tint = take ? color.onYellow : color.onGreen;
   const all = note ? `${text}. ${note}.` : text;
-  useEffect(() => AccessibilityInfo.announceForAccessibility(all), [all]);
+  useEffect(() => {
+    Vibration.vibrate(60);
+    AccessibilityInfo.announceForAccessibility(all);
+  }, [all]);
   return (
     <ScrollView style={[StyleSheet.absoluteFill, { backgroundColor: take ? color.yellow : color.green }]}
       contentContainerStyle={{ flexGrow: 1 }}>

@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, Vibration, View } from 'react-native';
 
 import { Camera } from '@/components/camera';
 import { NumberBadge, NumberedPhoto } from '@/components/numbered-photo';
@@ -76,6 +76,8 @@ export default function ReturnPhoto() {
     setCheck(result);
     if (result !== 'failed') {
       setStays(Object.fromEntries(result.tools.filter(isMissing).map((t) => [t.loanId, true])));
+      // Sonucu beklerken telefona bakmayan kişi eksik çıktığını fark etsin.
+      if (result.tools.some((t) => isMissing(t) || t.seen === 'unsure')) Vibration.vibrate(300);
     }
   };
 
