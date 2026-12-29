@@ -39,7 +39,9 @@ export function CameraGate({ why, children }: { why: string; children: ReactNode
     return () => sub.remove();
   }, [check]);
 
-  if (!permission) return <Page noHeader><Loading /></Page>;
+  // iPhone'un kendi sorusu açıkken arkada "izin ver" ve "vazgeç" düğmesi durmaz (Apple 5.1.1 iv).
+  const asking = undecided && Platform.OS === 'ios';
+  if (!permission || asking) return <Page noHeader><Loading /></Page>;
   if (permission.granted) return children;
   return (
     <Page noHeader footer={
