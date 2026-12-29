@@ -36,7 +36,7 @@ export default function Return() {
   return (
     <Page footer={
       <Button icon="camera" disabled={chosen.length === 0}
-        label={chosen.length ? `Fotoğraf çek (${chosen.length} alet)` : 'Fotoğraf çek'}
+        label={chosen.length ? `Fotoğraf çek (${chosen.length} alet)` : 'Önce aletleri seç'}
         onPress={() => router.navigate({
           pathname: '/return/photo', params: { loans: chosen.map((u) => u.loanId).join(',') },
         })} />
@@ -78,7 +78,7 @@ function Row({ unit, selected, onPress }: {
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.m,
-    borderRadius: radius.m, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface,
+    borderRadius: radius.m, borderWidth: 1, borderColor: color.edge, backgroundColor: color.surface,
   },
   on: { borderColor: color.green, backgroundColor: color.greenTint },
 });

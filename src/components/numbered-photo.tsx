@@ -12,8 +12,10 @@ const TALLEST = 0.42;
 
 export type Mark = { key: string; no: number; box: Box; waiting: boolean };
 
-/** Alırken çekilen fotoğraf: tanınan aletler numaralı. Numarasız kalan alet hemen göze çarpar. */
-export function NumberedPhoto({ photo, marks }: { photo: RawPhoto; marks: Mark[] }) {
+/** Çekilen fotoğraf: tanınan aletler numaralı. Numarasız kalan alet hemen göze çarpar. */
+export function NumberedPhoto({ photo, marks, back = false }: {
+  photo: RawPhoto; marks: Mark[]; back?: boolean;
+}) {
   const ratio = photo.width / photo.height;
   const { width, height } = useWindowDimensions();
   const narrowest = Math.max(NARROWEST, (Math.min(width, MAX_WIDTH) - 2 * space.l) / (height * TALLEST));
@@ -39,7 +41,7 @@ export function NumberedPhoto({ photo, marks }: { photo: RawPhoto; marks: Mark[]
               <View style={[
                 styles.badge, box.y < 0.04 && { top: 0 }, box.x < 0.04 && { left: 0 },
               ]}>
-                <NumberBadge no={no} />
+                <NumberBadge no={no} back={back} />
               </View>
             </View>
           </View>
@@ -49,11 +51,11 @@ export function NumberedPhoto({ photo, marks }: { photo: RawPhoto; marks: Mark[]
   );
 }
 
-/** Fotoğraftaki numaranın aynısı, aletin kartında. */
-export function NumberBadge({ no }: { no: number }) {
+/** Fotoğraftaki numaranın aynısı, aletin kartında. back: bırakılan alet, yeşil. */
+export function NumberBadge({ no, back = false }: { no: number; back?: boolean }) {
   return (
-    <View style={styles.number}>
-      <T v="small" tint={color.onYellow} allowFontScaling={false} style={{ fontWeight: '800' }}>{no}</T>
+    <View style={[styles.number, back && { backgroundColor: color.green }]}>
+      <T v="small" tint={back ? color.onGreen : color.onYellow} allowFontScaling={false} style={{ fontWeight: '800' }}>{no}</T>
     </View>
   );
 }

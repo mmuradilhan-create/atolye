@@ -1,8 +1,9 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Camera } from '@/components/camera';
+import { NumberBadge, NumberedPhoto } from '@/components/numbered-photo';
 import { ToolPhoto } from '@/components/tool-photo';
 import { Button, Card, Choice, Empty, Icon, Notice, Page, T } from '@/components/ui';
 import { backend } from '@/lib/backend';
@@ -98,6 +99,11 @@ export default function ReturnPhoto() {
   const unsure = pick((t) => t.seen === 'unsure');
   const doubtful = [...missing, ...unsure];
   const clear = units.filter((u) => !doubtful.includes(u));
+  const marks = [...doubtful, ...clear].flatMap((u) => {
+    const box = found.get(u.loanId)?.box;
+    return box ? [{ key: u.loanId, box, waiting: doubtful.includes(u) }] : [];
+  }).map((m, i) => ({ ...m, no: i + 1 }));
+  const numberOf = (u: LoanedUnit) => marks.find((m) => m.key === u.loanId)?.no;
 
   if (!shot) {
     return (
@@ -163,6 +169,7 @@ export default function ReturnPhoto() {
       const failure = toAppError(e);
       setError(failure.code === 'loan_gone'
         ? 'Aletlerden biri artık burada görünmüyor, listeden çıkarıldı. Kalanları kontrol edip tekrar bas.'
+        : failure.code === 'offline' ? 'Kaydedilmedi, sunucuya ulaşılamadı. Biraz sonra yeniden bas.'
         : failure.message);
       await refresh();
       setBusy(false);
@@ -172,7 +179,7 @@ export default function ReturnPhoto() {
   const retake = () => { turn.current++; setShot(null); };
   const again = { label: 'Yeniden çek', icon: 'camera-retake-outline', disabled: busy, onPress: retake } as const;
 
-  const picture = <ToolPhoto uri={shot.raw.uri} wide label="Bıraktığın yerin fotoğrafı" />;
+  const picture = <NumberedPhoto photo={shot.raw} marks={marks} back />;
 
   return (
     <>
@@ -208,7 +215,7 @@ export default function ReturnPhoto() {
         {/* Sorulacak alet varsa önce o görünsün, fotoğraf altında kalsın. */}
         {doubtful.length === 0 && picture}
         {doubtful.map((u) => (
-          <Question key={u.loanId} unit={u} found={found.get(u.loanId)!} own={own}
+          <Question key={u.loanId} unit={u} found={found.get(u.loanId)!} no={numberOf(u)} own={own}
             stays={stays[u.loanId]} onAnswer={(v) => setStays((s) => ({ ...s, [u.loanId]: v }))} />
         ))}
         {doubtful.length > 0 && picture}
@@ -218,7 +225,7 @@ export default function ReturnPhoto() {
               {waiting ? 'Aranan aletler' : check === 'failed' ? 'Bırakılan aletler' : 'Fotoğrafta görünenler'}
             </T>
             {clear.map((u) => (
-              <Tool key={u.loanId} unit={u} size={40}>
+              <Tool key={u.loanId} unit={u} size={48} no={numberOf(u)}>
                 {found.has(u.loanId) && <Icon name="check-circle" tint={color.green} />}
               </Tool>
             ))}
@@ -259,16 +266,18 @@ function Result({ check, limit, total, seen, missing, unsure, onRetry }: {
 }
 
 /** Fotoğrafta görünmeyen veya emin olunamayan alet: gerçekten bırakıldı mı? */
-function Question({ unit, found, own, stays, onAnswer }: {
-  unit: LoanedUnit; found: Checked; own: boolean; stays: boolean | undefined;
+function Question({ unit, found, no, own, stays, onAnswer }: {
+  unit: LoanedUnit; found: Checked; no?: number; own: boolean; stays: boolean | undefined;
   onAnswer: (stays: boolean) => void;
 }) {
   const unsure = found.seen === 'unsure';
+  // Büyük yazıda alet adına yer kalsın.
+  const size = useWindowDimensions().fontScale < 1.6 ? 64 : 48;
   const tint = unsure ? color.amber : color.red;
   const back = own ? 'bıraktım' : 'geri geldi';
   return (
     <Card style={[{ gap: space.s }, stays === undefined && styles.waiting]}>
-      <Tool unit={unit} size={64}>
+      <Tool unit={unit} size={size} no={no}>
         <Icon name={unsure ? 'help-circle' : 'alert-circle'} size={28} tint={tint} />
       </Tool>
       <T v="small" tint={tint} style={{ fontWeight: '700' }}>
@@ -287,10 +296,15 @@ function Question({ unit, found, own, stays, onAnswer }: {
   );
 }
 
-function Tool({ unit, size, children }: { unit: LoanedUnit; size: number; children?: ReactNode }) {
+function Tool({ unit, size, no, children }: {
+  unit: LoanedUnit; size: number; no?: number; children?: ReactNode;
+}) {
   return (
     <View style={styles.tool}>
-      <ToolPhoto path={unit.photoPath} category={unit.category} size={size} />
+      <View>
+        <ToolPhoto path={unit.photoPath} category={unit.category} size={size} />
+        {no !== undefined && <View style={styles.no}><NumberBadge no={no} back /></View>}
+      </View>
       <T v="strong" style={{ flex: 1 }}>{fullName(unit)}</T>
       {children}
     </View>
@@ -299,5 +313,6 @@ function Tool({ unit, size, children }: { unit: LoanedUnit; size: number; childr
 
 const styles = StyleSheet.create({
   waiting: { borderWidth: 2, borderColor: color.yellow },
+  no: { position: 'absolute', top: -8, left: -8 },
   tool: { flexDirection: 'row', alignItems: 'center', gap: space.m },
 });
