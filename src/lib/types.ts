@@ -48,9 +48,21 @@ export type Summary = {
   /** Aynı uzunluktaki bir önceki dönem. */
   returnsBefore: number; onTimeBefore: number;
   short: (SummaryTool & { units: number; days: number; handovers: number })[];
+  /** Tek kez geç dönen de içindedir. */
   late: (SummaryTool & { returns: number; late: number })[];
   idle: (SummaryTool & { lastTaken: Date })[];
+  /** En çok alınanlar. */
+  used: (SummaryTool & { units: number; times: number })[];
+  /** Her günün alışı, eskiden yeniye; sonuncusu bugündür. */
+  daily: DayCount[];
+  /** Kayıp ve bozuk bildirilenler, bırakma fotoğrafında eksik çıkanlar. */
+  lost: Alerts; broken: Alerts; unseen: Alerts;
+  /** Bırakma fotoğrafı kontrol edilememiş dönüşler. */
+  unchecked: number;
 };
+export type DayCount = { day: Date; taken: number };
+/** solved: içinden bulunan veya onarılan. */
+export type Alerts = { tools: number; solved: number };
 
 /** Tek bir fiziksel alet: "Pense #2". */
 export type ToolUnit = {

@@ -306,6 +306,58 @@ test('özet yetişmeyen, geç dönen ve uzun süredir alınmayan aletleri sayar,
   assert.ok(!JSON.stringify(ours).includes('Merdiven'));
 });
 
+test('özet kayıp, bozuk ve fotoğrafta eksik çıkanı, günlük alışı ve en çok alınanı sayar', async () => {
+  const usta = await openWorkshop(`ozet-iki-${run}@example.com`, `Özet iki ${run}`);
+  const names = ['Pense', 'Çekiç', 'Kablo', 'Metre', 'Terazi', 'Merdiven'];
+  assert.equal((await take(usta, names.map((name) => ({ kind: 'new_type', name, category: 'Diğer' })))).error, null);
+  const tool = async (name: string) => (await units(usta, name))[0];
+  const id = Object.fromEntries(await Promise.all(names.map(async (n) => [n, (await tool(n)).tool_id])));
+  const call = async (name: string, args: object) => assert.equal((await usta.db.rpc(name, args)).error, null, name);
+  const summary = async (days = 30) => (await usta.db.rpc('workshop_summary', { p_days: days })).data;
+  const ws = `(select workshop_id from public.profiles where id = '${usta.id}')`;
+
+  let s = await summary();
+  const none = { tools: 0, solved: 0 };
+  assert.deepEqual([s.lost, s.broken, s.unseen, s.unchecked], [none, none, none, 0]);
+
+  // Pense kayboldu, bulundu, yine kayboldu ve bulundu: tek alettir. Çekiç bulunmadı, kaydı da silindi.
+  for (let i = 0; i < 2; i++) {
+    await call('report_tool', { p_tool_id: id.Pense, p_status: 'lost', p_note: '' });
+    await call('restore_tool', { p_tool_id: id.Pense });
+  }
+  await call('report_tool', { p_tool_id: id.Çekiç, p_status: 'lost', p_note: '' });
+  await call('remove_tool', { p_tool_id: id.Çekiç });
+  await call('report_tool', { p_tool_id: id.Kablo, p_status: 'broken', p_note: '' });
+  // Metre kontrolsüz ve geç döndü. Terazi fotoğrafta yoktu, yeniden alınınca bulunmuş oldu.
+  sql(`update public.loans set taken_at = now() - interval '3 hours', due_at = now() - interval '1 hour'
+        where tool_id = '${id.Metre}'`);
+  await call('return_tools', { p_loan_ids: [(await tool('Metre')).loan_id], p_photo_path: await photo(usta) });
+  await call('return_tools', { p_loan_ids: [(await tool('Terazi')).loan_id], p_photo_path: await photo(usta) });
+  sql(`update public.tool_events set note = 'Fotoğrafta yok' where tool_id = '${id.Terazi}' and kind = 'returned'`);
+  // Merdiven 70 gündür birinde: "yerinde duruyor mu" diye sorulmaz.
+  sql(`update public.loans set taken_at = now() - interval '70 days' where tool_id = '${id.Merdiven}'`);
+
+  s = await summary();
+  assert.deepEqual([s.lost, s.broken, s.unseen, s.unchecked],
+    [{ tools: 2, solved: 1 }, { tools: 1, solved: 0 }, { tools: 1, solved: 0 }, 1]);
+  assert.deepEqual(s.idle, []);
+  assert.deepEqual([s.late, s.late_all.map((t: any) => [t.name, t.late, t.returns])], [[], [['Metre', 1, 1]]]);
+  assert.equal((await take(usta, [{ kind: 'existing', type_id: (await tool('Terazi')).type_id }])).error, null);
+  s = await summary();
+  assert.deepEqual(s.unseen, { tools: 1, solved: 1 });
+  assert.deepEqual(s.used.slice(0, 1).map((t: any) => [t.name, t.times, t.units]), [['Terazi', 2, 1]]);
+  // Kaydı silinen çekiç ve 70 gün önce alınan merdiven sayılmaz; son gün bugündür.
+  assert.deepEqual([s.daily.length, s.daily.reduce((n: number, d: any) => n + d.taken, 0)], [30, 5]);
+  assert.equal(s.daily[29].day, sql(`select (now() at time zone 'Europe/Istanbul')::date`));
+  assert.equal((await summary(7)).daily.length, 7);
+  // 12-14. sürümlerin okuduğu anahtarlar yerinde.
+  for (const key of ['days', 'returns', 'on_time', 'returns_before', 'on_time_before', 'short']) assert.ok(key in s, key);
+  // Eski kayıtlar dönemin dışında kalır; başka atölye bunları görmez.
+  sql(`update public.tool_events set created_at = now() - interval '40 days' where workshop_id = ${ws}`);
+  assert.deepEqual((await summary()).lost, none);
+  assert.ok(!JSON.stringify(s).includes(usta.id) && !JSON.stringify(s).includes('Sorumlu'));
+});
+
 test('her tablo atölyeye göre süzülür, çağrılabilen işlevler bellidir', () => {
   assert.equal(sql(`select string_agg(c.relname, ',') from pg_class c
     where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and (not c.relrowsecurity

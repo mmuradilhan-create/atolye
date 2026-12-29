@@ -9,7 +9,7 @@ import type { Counting, CountItem, LastCount } from '../count';
 import { AppError, type ErrorCode, toAppError } from '../errors';
 import { INVITE_DAYS } from '../invite';
 import type {
-  Box, Checked, CodeOwner, EventKind, Me, Ownership, Photo, PhotoUsage, Profile, Role, ShoppingItem, Summary,
+  Alerts, Box, Checked, CodeOwner, EventKind, Me, Ownership, Photo, PhotoUsage, Profile, Role, ShoppingItem, Summary,
   SummaryTool, TakeItem, ToolEvent, ToolStatus, ToolUnit,
 } from '../types';
 import { guardFetch } from './net';
@@ -378,16 +378,22 @@ export class SupabaseBackend implements Backend {
     const r = await this.rpc<{
       days: number; returns: number; on_time: number; returns_before: number; on_time_before: number;
       short: (Tool & { units: number; days: number; handovers: number })[];
-      late: (Tool & { returns: number; late: number })[];
+      late_all: (Tool & { returns: number; late: number })[];
       idle: (Tool & { last_taken: string })[];
+      used: (Tool & { units: number; times: number })[];
+      daily: { day: string; taken: number }[];
+      lost: Alerts; broken: Alerts; unseen: Alerts; unchecked: number;
     }>('workshop_summary', { p_days: days });
     const tool = (t: Tool): SummaryTool => ({ toolId: t.tool_id, name: t.name, size: t.size });
     return {
       days: r.days, returns: r.returns, onTime: r.on_time,
       returnsBefore: r.returns_before, onTimeBefore: r.on_time_before,
       short: r.short.map((t) => ({ ...tool(t), units: t.units, days: t.days, handovers: t.handovers })),
-      late: r.late.map((t) => ({ ...tool(t), returns: t.returns, late: t.late })),
+      late: r.late_all.map((t) => ({ ...tool(t), returns: t.returns, late: t.late })),
       idle: r.idle.map((t) => ({ ...tool(t), lastTaken: new Date(t.last_taken) })),
+      used: r.used.map((t) => ({ ...tool(t), units: t.units, times: t.times })),
+      daily: r.daily.map((d) => ({ day: new Date(`${d.day}T00:00:00`), taken: d.taken })),
+      lost: r.lost, broken: r.broken, unseen: r.unseen, unchecked: r.unchecked,
     };
   }
 

@@ -252,13 +252,25 @@ export class DemoBackend implements Backend {
   }
   async photoUsage() { return { used: 0, allowed: 1500 }; }
   async summary(days: number): Promise<Summary> {
-    // Gezen kişi bu aletleri kaldırmış veya adını değiştirmiş olabilir; olmayanın satırı çıkmaz.
-    const row = <T,>(name: string, numbers: T) => this.data.filter((u) => u.name === name).slice(0, 1)
-      .map(({ toolId, size }) => ({ toolId, name, size, ...numbers }));
+    const row = <X>(name: string, extra: X) => this.data.filter((u) => u.name === name).slice(0, 1)
+      .map(({ toolId, size }) => ({ toolId, name, size, ...extra }));
+    const today = new Date().setHours(0, 0, 0, 0);
+    const daily = Array.from({ length: days }, (_, i) => {
+      const back = days - 1 - i;
+      const day = new Date(today);
+      day.setDate(day.getDate() - back);
+      return { day, taken: back === 0 ? 4 : day.getDay() === 0 ? 0 : 1 + ((back * 7) % 5) };
+    });
+    const count = (match: (u: ToolUnit) => boolean) => this.data.filter(match).length;
     const week = days < 30;
     return {
-      ...(week ? { days: 5, returns: 15, onTime: 14, returnsBefore: 16, onTimeBefore: 13 }
-        : { days: 24, returns: 66, onTime: 59, returnsBefore: 58, onTimeBefore: 49 }),
+      ...(week ? { returns: 15, onTime: 14, returnsBefore: 16, onTimeBefore: 13 }
+        : { returns: 66, onTime: 59, returnsBefore: 58, onTimeBefore: 49 }),
+      days: daily.filter((d) => d.taken).length, daily,
+      lost: { tools: count((u) => u.status === 'lost') + 1, solved: 1 },
+      broken: { tools: count((u) => u.status === 'broken'), solved: 0 },
+      unseen: { tools: count((u) => !!u.unseen) + 1, solved: 1 },
+      unchecked: 0,
       short: [
         ...row('Avuç taşlama', { units: 1, days: week ? 3 : 9, handovers: week ? 1 : 4 }),
         ...(week ? [] : row('Akülü matkap', { units: 1, days: 6, handovers: 2 })),
@@ -266,7 +278,14 @@ export class DemoBackend implements Backend {
       late: week ? [] : [
         ...row('Avuç taşlama', { returns: 9, late: 4 }), ...row('Çekiç', { returns: 11, late: 2 }),
       ],
-      idle: row('Su terazisi', { lastTaken: ago(74 * DAY) }),
+      used: [
+        ...row('Şerit metre', { units: 2, times: week ? 5 : 17 }),
+        ...row('Pense', { units: 2, times: week ? 4 : 14 }),
+        ...row('Çekiç', { units: 1, times: week ? 2 : 11 }),
+        ...row('Avuç taşlama', { units: 1, times: week ? 2 : 9 }),
+        ...row('Akülü matkap', { units: 1, times: week ? 2 : 8 }),
+      ],
+      idle: row('Düz tornavida', { lastTaken: ago(74 * DAY) }),
     };
   }
   async restore(toolId: string) {
