@@ -252,22 +252,21 @@ export class DemoBackend implements Backend {
   }
   async photoUsage() { return { used: 0, allowed: 1500 }; }
   async summary(days: number): Promise<Summary> {
-    const tool = (name: string) => {
-      const { toolId, size } = this.data.find((u) => u.name === name)!;
-      return { toolId, name, size };
-    };
+    // Gezen kişi bu aletleri kaldırmış veya adını değiştirmiş olabilir; olmayanın satırı çıkmaz.
+    const row = <T,>(name: string, numbers: T) => this.data.filter((u) => u.name === name).slice(0, 1)
+      .map(({ toolId, size }) => ({ toolId, name, size, ...numbers }));
     const week = days < 30;
     return {
       ...(week ? { days: 5, returns: 15, onTime: 14, returnsBefore: 16, onTimeBefore: 13 }
         : { days: 24, returns: 66, onTime: 59, returnsBefore: 58, onTimeBefore: 49 }),
       short: [
-        { ...tool('Avuç taşlama'), units: 1, days: week ? 3 : 9, handovers: week ? 1 : 4 },
-        ...(week ? [] : [{ ...tool('Akülü matkap'), units: 1, days: 6, handovers: 2 }]),
+        ...row('Avuç taşlama', { units: 1, days: week ? 3 : 9, handovers: week ? 1 : 4 }),
+        ...(week ? [] : row('Akülü matkap', { units: 1, days: 6, handovers: 2 })),
       ],
       late: week ? [] : [
-        { ...tool('Avuç taşlama'), returns: 9, late: 4 }, { ...tool('Çekiç'), returns: 11, late: 2 },
+        ...row('Avuç taşlama', { returns: 9, late: 4 }), ...row('Çekiç', { returns: 11, late: 2 }),
       ],
-      idle: [{ ...tool('Su terazisi'), lastTaken: ago(74 * DAY) }],
+      idle: row('Su terazisi', { lastTaken: ago(74 * DAY) }),
     };
   }
   async restore(toolId: string) {

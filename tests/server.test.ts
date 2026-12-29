@@ -322,7 +322,7 @@ test('her tablo atölyeye göre süzülür, çağrılabilen işlevler bellidir',
     'cancel_invite', 'create_invite', 'create_login_code', 'extend_loan', 'finish_tool', 'is_admin', 'is_manager', 'is_member',
     'merge_tool_types', 'my_workshop', 'offer_workshop', 'remove_tool', 'rename_workshop', 'report_tool', 'restore_tool',
     'return_tools', 'schedule_workshop_deletion', 'set_member', 'settle_finished', 'take_tools', 'update_tool_type', 'workshop_signup_open',
-    'workshop_summary',
+    'workshop_summary', 'app_requirements', 'report_error',
     // Sayım
     'answer_count_item', 'cancel_count', 'count_status', 'finish_count', 'remove_count_place',
     'save_count_photo', 'save_count_place', 'set_count_by_hand', 'set_count_months', 'start_count',
@@ -1115,26 +1115,6 @@ test('özet: kaldırılan tanenin alınışı, duran taneyi kullanılıyor göst
   assert.deepEqual(data.idle.map((i: any) => i.name), ['Mengene']);
 });
 
-test('yanlış kod denemesi sınırlıdır, doğru kod sayılmaz ve başka yeri etkilemez', async () => {
-  const from = async (ip: string, code: string) => {
-    const r = await fetch(`http://127.0.0.1:${PORTS.enter}/`, {
-      method: 'POST', headers: { 'x-forwarded-for': ip }, body: JSON.stringify({ code, look: true }),
-    });
-    return (await r.json()).error ?? 'ok';
-  };
-  const { data: code } = await boss.db.rpc('create_invite', { p_email: null, p_full_name: 'Deneyen', p_role: 'member' });
-  for (let i = 0; i < 5; i++) assert.equal(await from('203.0.113.7', code), 'ok');
-  // Başa yazılan sahte adres sayımı değiştirmez.
-  const tries = await Promise.all(Array.from({ length: 80 }, (_, i) => from(`10.0.0.${i}, 203.0.113.7`, 'YANLIS22')));
-  assert.equal(tries.filter((e) => e === 'code_invalid').length, 60);
-  assert.equal(tries.filter((e) => e === 'too_many_tries').length, 20);
-  assert.equal(await from('203.0.113.7', code), 'too_many_tries');
-  assert.equal(await from('203.0.113.8', code), 'ok');
-  assert.equal(sql(`select count(*) from public.code_tries where source like '%203.0%'`), '0');
-  sql(`update public.code_tries set since = now() - interval '61 minutes'`);
-  assert.equal(await from('203.0.113.7', code), 'ok');
-});
-
 test('oturum açılamazsa kod geri verilir, aynı kod yeniden geçer', async () => {
   // Supabase'in giriş sınırı dolmuş gibi: yalnızca /verify reddedilir.
   let refuse = true;
@@ -1158,7 +1138,7 @@ test('oturum açılamazsa kod geri verilir, aynı kod yeniden geçer', async () 
     '--config', 'supabase/functions/deno.json', 'supabase/functions/enter/index.ts'], {
     stdio: 'ignore', detached: true,
     env: {
-      ...process.env, DENO_SERVE_ADDRESS: 'tcp:127.0.0.1:8805',
+      ...process.env, DENO_SERVE_ADDRESS: 'tcp:127.0.0.1:8815',
       SUPABASE_URL: `http://127.0.0.1:${(gate.address() as AddressInfo).port}`,
       SUPABASE_SECRET_KEYS: JSON.stringify({ default: status.SECRET_KEY }),
       NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
@@ -1166,10 +1146,10 @@ test('oturum açılamazsa kod geri verilir, aynı kod yeniden geçer', async () 
   });
   try {
     const go = async (code: string) => {
-      const r = await fetch('http://127.0.0.1:8805/', { method: 'POST', body: JSON.stringify({ code }) });
+      const r = await fetch('http://127.0.0.1:8815/', { method: 'POST', body: JSON.stringify({ code }) });
       return r.json();
     };
-    for (let i = 0; i < 100 && !await fetch('http://127.0.0.1:8805/', { method: 'OPTIONS' }).then((r) => r.ok, () => false); i++) await wait(200);
+    for (let i = 0; i < 100 && !await fetch('http://127.0.0.1:8815/', { method: 'OPTIONS' }).then((r) => r.ok, () => false); i++) await wait(200);
     const tryTwice = async (code: string) => {
       refuse = true;
       assert.deepEqual(await go(code), { error: 'unknown' });
@@ -1243,6 +1223,8 @@ test('adları şişirilmiş liste isteği sınırsız büyütmez', async () => {
   assert.match(data.tools[0].name, /^0001 uzun ad/);
   const sent = lastRequest.messages[0].content[1].text.length;
   assert.ok(sent > 50_000 && sent < 62_000, String(sent));
+});
+
 /** Fonksiyonu çağırır; olmazsa hatanın adını döndürür. */
 async function callFn(u: User, fn: string, body: object = {}): Promise<string | undefined> {
   const { error } = await u.db.functions.invoke(fn, { body });
@@ -1381,7 +1363,7 @@ test('atölye silinince her şeyi gider, komşu atölye etkilenmez', async () =>
   assert.equal(sql(`select string_agg(table_name, ' ' order by table_name) from information_schema.columns c
     join information_schema.tables t using (table_schema, table_name)
     where table_schema = 'public' and column_name = 'workshop_id' and table_type = 'BASE TABLE'`),
-  'checkouts invites loans profiles recognitions tool_events tool_types tools workshop_offers');
+  'checkouts count_photos count_places counts invites loans profiles recognitions tool_events tool_types tools workshop_offers');
   const build = async (label: string) => {
     const sahip = await openWorkshop(`${label}-${run}@example.com`, `Silinecek ${label} ${run}`);
     const isci = await invited(sahip, `İşçi ${label} ${run}`);
@@ -1437,6 +1419,7 @@ test('atölye silinince her şeyi gider, komşu atölye etkilenmez', async () =>
     select url from net.http_request_queue;
     rollback;`), /^http:\/\/127\.0\.0\.1:1\/empty-trash$/m);
 });
+
 test('en eski kabul edilen sürüm tek satırdan ayarlanır, giriş yapmadan sorulur', async () => {
   const ask = async () => (await anon().rpc('app_requirements')).data;
   assert.deepEqual(await ask(), { min_version: '0', android_url: null, ios_url: null });
@@ -1488,9 +1471,10 @@ test('hata kaydı oturumsuz yazılır, kimse okuyamaz, aynı hata tek satırda s
   assert.equal(sql(`select seen from public.app_errors where version = '1.0.0' and length(message) = 300`), '3');
   sql('truncate public.app_errors');
 });
+
 // ------------------------------------------------------------------ sayım
 
-PORTS.count = 8805;
+PORTS.count = 8808;
 
 const countStatus = async (u: User) => {
   const { data, error } = await u.db.rpc('count_status', {});
@@ -1730,4 +1714,74 @@ test('sayımı yalnızca sorumlu yapar, komşu atölye göremez ve dokunamaz', a
     for (const db of [u.db, ali.db, anon()]) assert.ok((await db.from(table).select('*')).error, table);
     assert.ok((await u.db.from(table).delete().neq('workshop_id', crypto.randomUUID())).error, table);
   }
+});
+
+test('sayım yapmış atölye silinebilir', async () => {
+  const usta = await openWorkshop(`saysil-${run}@example.com`, `Say sil ${run}`);
+  await take(usta, [{ kind: 'new_type', name: 'Pense', category: 'Diğer' }]);
+  const c = await usta.db.rpc('start_count');
+  assert.equal(c.error, null);
+  const pl = await usta.db.rpc('save_count_place', { p_place_id: null, p_name: 'Pano' });
+  assert.equal(pl.error, null, JSON.stringify(pl.error));
+  await shootPlace(usta, c.data, pl.data, [{ type: 'Pense' }]);
+  assert.equal(await callFn(usta, 'delete-account', { workshop: `Say sil ${run}` }), undefined);
+  assert.equal(hasLogin(usta), false);
+});
+
+test('silinen kişinin sayım fotoğrafı kaydı boşa işaret etmez', async () => {
+  const usta = await openWorkshop(`sayfoto-${run}@example.com`, `Say foto ${run}`);
+  await take(usta, [{ kind: 'new_type', name: 'Pense', category: 'Diğer' }]);
+  const sef = await invited(usta, `Şef ${run}`, 'manager');
+  const c = await sef.db.rpc('start_count');
+  const pl = await sef.db.rpc('save_count_place', { p_place_id: null, p_name: 'Pano' });
+  await shootPlace(sef, c.data, pl.data, [{ type: 'Pense' }]);
+  assert.equal(await callFn(sef, 'delete-account'), undefined);
+  assert.equal(sql(`select count(*) from public.count_photos c where not exists
+    (select 1 from storage.objects o where o.name = c.photo_path)`), '0');
+});
+
+test('kapanmış oturumla silme isteği başarı sayılmaz, silinmiş hesapla sayılır', async () => {
+  const usta = await openWorkshop(`oturum-${run}@example.com`, `Oturum ${run}`);
+  const isci = await invited(usta, `Oturumu kapanan ${run}`);
+  const token = (await isci.db.auth.getSession()).data.session!.access_token;
+  const ask = async () => {
+    const r = await fetch(`http://127.0.0.1:${PORTS['delete-account']}/`, { method: 'POST', body: '{}',
+      headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' } });
+    return [r.status, await r.json()];
+  };
+  const why = async () => (await (await fetch(`${URL}/auth/v1/user`,
+    { headers: { apikey: KEY, Authorization: `Bearer ${token}` } })).json()).error_code;
+  sql(`delete from auth.sessions where user_id = '${isci.id}'`);
+  assert.equal(await why(), 'session_not_found');
+  assert.deepEqual(await ask(), [401, { error: 'not_member' }]);
+  const code = (await usta.db.rpc('create_login_code', { p_user_id: isci.id })).data;
+  const yeni = await enter(code) as User;
+  const t2 = (await yeni.db.auth.getSession()).data.session!.access_token;
+  assert.equal(await callFn(yeni, 'delete-account'), undefined);
+  const r = await fetch(`http://127.0.0.1:${PORTS['delete-account']}/`, { method: 'POST', body: '{}',
+    headers: { Authorization: `Bearer ${t2}` } });
+  assert.equal(r.status, 200);
+});
+
+test('uzun süre dışarıda kalıp dün dönen alet kullanılmıyor sayılmaz', async () => {
+  const usta = await openWorkshop(`uzun-${run}@example.com`, `Uzun ${run}`);
+  await take(usta, [{ kind: 'new_type', name: 'Kıskaç', category: 'Diğer' }]);
+  const [bir] = await units(usta, 'Kıskaç');
+  await usta.db.rpc('return_tools', { p_loan_ids: [bir.loan_id], p_photo_path: await photo(usta) });
+  sql(`update public.loans set taken_at = now() - interval '80 days', ended_at = now() - interval '1 day',
+         due_at = now() - interval '2 days' where id = '${bir.loan_id}'`);
+  const { data } = await usta.db.rpc('workshop_summary', { p_days: 30 });
+  assert.deepEqual(data.idle.map((i: any) => i.name), []);
+});
+
+test('sayım isteği de adları şişirilmiş listeyle sınırsız büyümez', async () => {
+  const usta = await openWorkshop(`sayuzun-${run}@example.com`, `Say uzun ${run}`);
+  sql(`with ws as (select workshop_id as id from public.profiles where id = '${usta.id}'),
+    ty as (insert into public.tool_types (workshop_id, name) select id, lpad(i::text, 4, '0') || rpad(' uzun ad', 74, 'x') from ws,
+      generate_series(1, 1000) i returning id, workshop_id)
+    insert into public.tools (workshop_id, type_id, unit_no) select workshop_id, id, 1 from ty`);
+  reply = answer([]);
+  await usta.db.functions.invoke('count', { body: COUNT_BODY });
+  const sent = lastRequest.messages[0].content[1].text.length;
+  assert.ok(sent < 62_000, String(sent));
 });

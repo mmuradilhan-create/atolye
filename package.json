@@ -10,7 +10,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "test": "node --test tests/logic.test.ts tests/liste.test.ts tests/al.test.ts",
+    "test": "node --test tests/logic.test.ts tests/liste.test.ts tests/al.test.ts tests/hesap.test.ts tests/dayanikli.test.ts tests/sayim.test.ts",
     "test:server": "supabase start -x realtime,imgproxy,mailpit,studio,postgres-meta,logflare,vector,supavisor && node --test tests/server.test.ts"
   },
   "dependencies": {

@@ -82,10 +82,11 @@ begin
       from returns where ended_at >= v_since group by type_id
   ),
   idle as (
-    select y.*, (select max(l.taken_at) from public.loans l
-                   join public.tools t on t.id = l.tool_id
-                  where t.type_id = y.type_id and t.status <> 'removed') as last_taken
-      from types y
+    select y.*, u.last_taken, u.last_used from types y
+     cross join lateral (
+       select max(l.taken_at) as last_taken, max(coalesce(l.ended_at, now())) as last_used
+         from public.loans l join public.tools t on t.id = l.tool_id
+        where t.type_id = y.type_id and t.status <> 'removed') u
   )
   select jsonb_build_object(
     'days', (select count(*) from days),
@@ -109,7 +110,7 @@ begin
       select jsonb_agg(jsonb_build_object('tool_id', i.tool_id, 'name', i.name, 'size', i.size,
                'last_taken', i.last_taken)
              order by i.last_taken, i.name)
-        from idle i where i.last_taken < now() - interval '60 days'), '[]'))
+        from idle i where i.last_used < now() - interval '60 days'), '[]'))
   into v_result;
   return v_result;
 end $$;

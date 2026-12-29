@@ -106,6 +106,7 @@ export default function Tool() {
       setConfirming(null);
     } catch (e) {
       setError(toAppError(e).message);
+      await refresh(); // İşlem olmuş, yalnızca cevabı gelmemiş olabilir.
     } finally {
       setBusy(false);
     }
@@ -123,6 +124,7 @@ export default function Tool() {
       await refresh();
     } catch (e) {
       setError(toAppError(e).message);
+      await refresh();
       setBusy(false);
     }
   };

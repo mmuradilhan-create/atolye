@@ -35,7 +35,7 @@ export function parseAnswer<T extends z.ZodType>(
  */
 export async function ask<T>(
   { admin, id: userId }: Caller,
-  kind: "take" | "return",
+  kind: "take" | "return" | "count",
   request: (model: string) => Anthropic.MessageCreateParamsNonStreaming,
   read: (message: Anthropic.Message) => T,
 ): Promise<{ recordId: string; value: T } | Response> {

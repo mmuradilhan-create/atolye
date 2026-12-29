@@ -18,9 +18,6 @@ type Session = {
   visitSample: () => void;
 };
 
-/** İlk okuma olmadıysa bu aralıkla kendiliğinden yeniden denenir. */
-const RETRY_MS = 10_000;
-
 const Context = createContext<Session | null>(null);
 
 export function useSession(): Session {
@@ -88,12 +85,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const known = !!me && me.id === userId;
-  const stuck = !!userId && !known && error !== null;
-  useEffect(() => {
-    if (!stuck) return;
-    const timer = setInterval(() => setAttempt((n) => n + 1), RETRY_MS);
-    return () => clearInterval(timer);
-  }, [stuck]);
 
   const visitSample = useCallback(() => {
     openSample(true);

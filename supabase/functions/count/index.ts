@@ -32,12 +32,15 @@ Deno.serve(async (req) => {
     .eq("workshop_id", caller.workshopId).neq("tools.status", "removed")
     .order("name").order("size").limit(1000);
   if (types.error) throw types.error;
-  const catalog: CatalogType[] = types.data;
+  // recognize ile aynı sınır: adları şişirilmiş liste isteği pahalılaştırmasın.
+  let room = 60_000;
+  const catalog: CatalogType[] = types.data.filter((t) =>
+    (room -= `${t.name}${t.size ?? ""}${t.category}`.length + 12) > 0
+  );
 
   const answer = await ask(
     caller,
-    // _shared/claude.ts'teki türe "count" eklenince dönüştürme kalkar.
-    "count" as "take",
+    "count",
     (model) => buildRequest(model, photo, catalog),
     (message) => readAnswer(message, photo, catalog),
   );

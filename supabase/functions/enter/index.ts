@@ -2,11 +2,11 @@
 // POST { code }             → { access_token, refresh_token }
 // Oturumsuz çağrılır; yetki kodun kendisidir (8 hane, tek kullanımlık, süreli).
 import { cors, json } from "../_shared/http.ts";
-import { serverClient, serverKey } from "../_shared/server.ts";
+import { serverClient } from "../_shared/server.ts";
 
 type Peek = {
   kind: "invite" | "login";
-  state: "ok" | "code_used" | "code_expired" | "too_many_tries";
+  state: "ok" | "code_used" | "code_expired";
   /** Yeni atölye açan davet: sahibi e-posta ve şifreyle kaydolur, buradan oturum açılmaz. */
   opens: boolean;
   email: string;
@@ -19,18 +19,6 @@ type Peek = {
 /** E-postasız hesapların adresi (create_invite). */
 const NO_EMAIL = "@kod.atolye.invalid";
 
-/** Yanlış deneme sınırı için isteğin geldiği yerin özeti; adresin kendisi saklanmaz. */
-async function source(req: Request): Promise<string | null> {
-  // x-forwarded-for'un başını gönderen yazabilir, sonunu Supabase ekler.
-  const ip = req.headers.get("cf-connecting-ip") ??
-    req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-  if (!ip) return null;
-  // IPv6'da bir hat milyarlarca adres kullanabilir; hattı ilk dört öbek gösterir.
-  const line = ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip;
-  const text = new TextEncoder().encode(`${serverKey()} ${line}`);
-  return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", text))));
-}
-
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method" }, 405);
@@ -39,19 +27,14 @@ Deno.serve(async (req) => {
   if (!/^[A-Z0-9]{8}$/.test(code)) return json({ error: "code_invalid" }, 400);
 
   const admin = serverClient();
-  const from = await source(req);
-  const { data, error } = from
-    ? await admin.rpc("try_code", { p_code: code, p_source: from })
-    : await admin.rpc("peek_code", { p_code: code });
+  const { data, error } = await admin.rpc("peek_code", { p_code: code });
   if (error) {
     console.error("kod okunamadı", error.message);
     return json({ error: "unknown" }, 500);
   }
   const found = data as Peek | null;
   if (!found) return json({ error: "code_invalid" }, 400);
-  if (found.state !== "ok") {
-    return json({ error: found.state }, found.state === "too_many_tries" ? 429 : 400);
-  }
+  if (found.state !== "ok") return json({ error: found.state }, 400);
 
   if (body.look === true) {
     const { name, workshop, role, by } = found;

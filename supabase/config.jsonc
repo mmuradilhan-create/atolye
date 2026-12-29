@@ -461,7 +461,11 @@
   "functions": {
     "recognize": { "verify_jwt": false, "import_map": "./functions/deno.json" },
     "check-return": { "verify_jwt": false, "import_map": "./functions/deno.json" },
+    "count": { "verify_jwt": false, "import_map": "./functions/deno.json" },
+    "delete-account": { "verify_jwt": false, "import_map": "./functions/deno.json" },
+    "empty-trash": { "verify_jwt": false, "import_map": "./functions/deno.json" },
     "enter": { "verify_jwt": false, "import_map": "./functions/deno.json" },
+    "take-over": { "verify_jwt": false, "import_map": "./functions/deno.json" },
     "install": { "verify_jwt": false, "import_map": "./functions/deno.json" },
     "reset-password": { "verify_jwt": false, "import_map": "./functions/deno.json" }
   },

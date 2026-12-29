@@ -10,7 +10,8 @@ export function isDown(url: string, status: number): boolean {
 /** Bir isteğin en uzun süresi. Android'de kopuk bağlantıdaki istek kendiliğinden bitmez. */
 export function limitFor(url: string): number {
   if (url.includes('-tam.jpg')) return 300_000; // arkada gider, kimse beklemez
-  if (/\/storage\/v1\/object\/photos\/|\/functions\/v1\/(recognize|check-return)/.test(url)) return 60_000;
+  if (/\/storage\/v1\/object\/photos\/|\/functions\/v1\/(recognize|check-return|count)/.test(url)) return 60_000;
+  if (url.includes('/functions/v1/delete-account')) return 90_000; // büyük atölyede bir dakikayı bulur
   // Oturum yenileme yarım dakika boyunca kendisi yeniden dener; kısa olsun ki toplamı uzamasın.
   return url.includes('/auth/v1/') ? 15_000 : 20_000;
 }

@@ -14,7 +14,6 @@ alter table public.workshops add column delete_at timestamptz;
 alter table public.app_settings add column functions_url text;
 
 -- Satır silinirken bağlı satırlar aranır; bunlar olmadan büyük atölyenin silinmesi dakikalar sürer.
-create index loans_by_tool on public.loans (tool_id);
 create index loans_by_checkout on public.loans (checkout_id);
 create index checkouts_by_recognition on public.checkouts (recognition_id);
 
@@ -97,6 +96,9 @@ begin
      and not exists (select 1 from kept where photo_path = replace(o.name, '-tam.jpg', '.jpg'))
   on conflict do nothing;
   update public.tool_events set photo_path = null
+   where workshop_id = v_person.workshop_id
+     and photo_path in (select ref from public.trash where kind = 'photo');
+  delete from public.count_photos
    where workshop_id = v_person.workshop_id
      and photo_path in (select ref from public.trash where kind = 'photo');
 end $$;
@@ -203,6 +205,9 @@ begin
   delete from public.invites i using public.profiles p join auth.users u on u.id = p.id
    where p.workshop_id = p_workshop and i.used_at is not null and i.email = lower(u.email);
 
+  delete from public.count_photos where workshop_id = p_workshop;
+  delete from public.counts where workshop_id = p_workshop;
+  delete from public.count_places where workshop_id = p_workshop;
   delete from public.tool_events where workshop_id = p_workshop;
   delete from public.loans where workshop_id = p_workshop;
   delete from public.checkouts where workshop_id = p_workshop;

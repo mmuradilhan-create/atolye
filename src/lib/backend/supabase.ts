@@ -14,9 +14,8 @@ import type {
 } from '../types';
 import { guardFetch } from './net';
 import type {
-  Backend, ErrorReport, NewWorkshop, Recognition, ReturnCheck, ReturnInput, TakeInput,
-import type {
-  Backend, CountOutcome, CountPhotoInput, NewWorkshop, Recognition, ReturnCheck, ReturnInput, TakeInput,
+  Backend, CountOutcome, CountPhotoInput, ErrorReport, NewWorkshop, Recognition, ReturnCheck, ReturnInput,
+  TakeInput,
 } from './types';
 
 const BUCKET = 'photos';
@@ -412,7 +411,8 @@ export class SupabaseBackend implements Backend {
   }
   async people() {
     const rows = await run(this.db.from('profiles')
-      .select('id, full_name, role, active, is_admin').order('full_name').returns<ProfileRow[]>());
+      .select('id, full_name, role, active, is_admin').is('deleted_at', null).order('full_name')
+      .returns<ProfileRow[]>());
     return (rows ?? []).map(toProfile);
   }
   async invites() {
@@ -443,12 +443,7 @@ export class SupabaseBackend implements Backend {
   deleteAccount() { return this.erase({}); }
   deleteWorkshop(name: string) { return this.erase({ workshop: name }); }
   private async erase(what: { workshop?: string }) {
-    try {
-      await this.call('delete-account', what);
-    } catch (e) {
-      // Önceki denemenin cevabı telefona ulaşmamışsa hesap zaten yoktur.
-      if (toAppError(e).code !== 'not_member') throw e;
-    }
+    await this.call('delete-account', what);
   }
   async ownership(): Promise<Ownership> {
     type Offer = { user_id: string; created_at: string; person: { full_name: string } };

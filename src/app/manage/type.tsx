@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
@@ -34,6 +34,7 @@ function Form({ unit, type, onMerged }: {
   unit: ToolUnit; type: ToolType; onMerged: (typeId: string) => void;
 }) {
   const { types, refresh } = useTools();
+  const navigation = useNavigation();
   const [name, setName] = useState(type.name);
   const [size, setSize] = useState(type.size ?? '');
   const [category, setCategory] = useState(type.category);
@@ -54,7 +55,8 @@ function Form({ unit, type, onMerged }: {
     try {
       await backend.updateType(type.typeId, name, size.trim() || null, category);
       await refresh();
-      router.back();
+      // Beklerken kendisi geri döndüyse bir ekran daha kapanmasın.
+      if (navigation.isFocused()) router.back();
     } catch (e) {
       setError(toAppError(e).message);
       setBusy(false);

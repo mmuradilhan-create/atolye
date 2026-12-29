@@ -1,7 +1,6 @@
 import { Stack, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
-import { AppState } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -53,8 +52,7 @@ function Gate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!offline) return;
     const timer = setTimeout(refresh, RETRY_MS);
-    const watch = AppState.addEventListener('change', (state) => { if (state === 'active') refresh(); });
-    return () => { clearTimeout(timer); watch.remove(); };
+    return () => clearTimeout(timer);
   }, [offline, refresh]);
 
   if (lost && me === undefined) {
@@ -131,6 +129,10 @@ function Screens() {
         <Stack.Screen name="manage/code" options={{ title: 'Kod' }} />
         <Stack.Screen name="manage/summary" options={{ title: 'Özet' }} />
         <Stack.Screen name="manage/type" options={{ title: 'Aleti düzenle' }} />
+        <Stack.Screen name="count/index" options={{ title: 'Sayım' }} />
+        <Stack.Screen name="count/camera" options={{ headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="count/place" options={{ title: 'Sayım' }} />
+        <Stack.Screen name="count/result" options={{ title: 'Sayım sonucu' }} />
       </Stack.Protected>
       <Stack.Protected guard={!!me?.isAdmin} redirectTo={start}>
         <Stack.Screen name="manage/workshop" options={{ title: 'Atölye ayarları' }} />

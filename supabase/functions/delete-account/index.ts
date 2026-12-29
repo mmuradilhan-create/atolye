@@ -11,7 +11,11 @@ Deno.serve(async (req) => {
   // getCaller kullanılmaz: atölye sahibinin kapattığı hesabın kişisi de hesabını silebilmeli.
   const token = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
   const admin = serverClient();
-  const { data } = token ? await admin.auth.getUser(token) : { data: { user: null } };
+  const { data, error: refused } = token
+    ? await admin.auth.getUser(token)
+    : { data: { user: null }, error: null };
+  // Önceki denemenin cevabı telefona ulaşmamışsa hesap zaten yoktur. Yalnızca oturumu kapanan kişininki durur.
+  if (refused?.code === "user_not_found") return json({ ok: true });
   if (!data.user) return json({ error: "not_member" }, 401);
 
   const body = await req.json().catch(() => null);

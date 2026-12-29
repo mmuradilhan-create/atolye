@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -6,7 +6,7 @@ import { DueChoice } from '@/components/due-choice';
 import { Button, Empty, Notice, Page, T } from '@/components/ui';
 import { backend } from '@/lib/backend';
 import { when } from '@/lib/dates';
-import { toAppError } from '@/lib/errors';
+import { dueError } from '@/lib/due-error';
 import { fullName } from '@/lib/tools';
 import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
@@ -15,6 +15,7 @@ import { color } from '@/theme';
 export default function Extend() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useMe();
+  const navigation = useNavigation();
   const { out, refresh } = useTools();
   const loan = out.find((u) => u.toolId === id);
   // Açılıştaki dönüş: kaydedince liste yenilenir, ekran kapanırken seçenekler değişmesin.
@@ -35,9 +36,11 @@ export default function Extend() {
     try {
       await backend.extend(loan.loanId, due);
       await refresh();
-      router.back();
+      // Beklerken kendisi geri döndüyse bir ekran daha kapanmasın.
+      if (navigation.isFocused()) router.back();
     } catch (e) {
-      setError(toAppError(e).message);
+      setError(dueError(e, due).message);
+      await refresh();
       setBusy(false);
     }
   };

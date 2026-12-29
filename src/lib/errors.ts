@@ -5,7 +5,6 @@ const MESSAGES = {
   code_invalid: 'Bu kod tanınmadı. Harfleri kontrol et ya da sorumludan yeni kod iste.',
   code_used: 'Bu kod daha önce kullanılmış. Atölye sahibinden yeni giriş kodu iste.',
   code_expired: 'Bu kodun süresi dolmuş. Yeni kod iste.',
-  too_many_tries: 'Çok fazla yanlış kod girildi. Bir saat sonra tekrar dene.',
   signup_closed: 'Şu an yeni atölye açılamıyor.',
   password_weak: 'Şifre en az 8 karakter olmalı.',
   not_member: 'Hesabın kapalı görünüyor. Atölye sahibiyle konuş.',

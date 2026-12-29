@@ -1,4 +1,4 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -22,6 +22,7 @@ const BROKEN = {
 export default function Report() {
   const { id, status } = useLocalSearchParams<{ id: string; status: 'lost' | 'broken' }>();
   const me = useMe();
+  const navigation = useNavigation();
   const { units, refresh } = useTools();
   const unit = units.find((u) => u.toolId === id);
   const loan = unit && isLoaned(unit) ? unit : null;
@@ -38,9 +39,11 @@ export default function Report() {
     try {
       await backend.report(id, status, [quick, note.trim()].filter(Boolean).join('. '));
       await refresh();
-      router.back();
+      // Beklerken kendisi geri döndüyse bir ekran daha kapanmasın.
+      if (navigation.isFocused()) router.back();
     } catch (e) {
       setError(toAppError(e).message);
+      await refresh();
       setBusy(false);
     }
   };
