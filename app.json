@@ -10,7 +10,7 @@
     "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "com.atolye.alettakip",
-      "supportsTablet": true,
+      "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "CFBundleDevelopmentRegion": "tr",
