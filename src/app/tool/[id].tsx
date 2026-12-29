@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { LastSeen } from '@/components/last-seen';
 import { PhotoViewer } from '@/components/photo-viewer';
 import { ToolPhoto } from '@/components/tool-photo';
 import { URGENCY } from '@/components/unit-row';
@@ -11,8 +12,10 @@ import {
 import { backend } from '@/lib/backend';
 import { remaining, when } from '@/lib/dates';
 import { toAppError } from '@/lib/errors';
+import { isFinished, isTaking, lastSeen } from '@/lib/history';
 import { fullName, isLoaned } from '@/lib/tools';
 import type { EventKind, ToolEvent, ToolStatus } from '@/lib/types';
+import { CONSUMABLE } from '../../../supabase/functions/_shared/categories';
 import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
 import { color, radius, space } from '@/theme';
@@ -38,10 +41,16 @@ const STATUS: Record<Exclude<ToolStatus, 'out'>, { text: string; icon: IconName;
 const RECENT = 8;
 const PHOTO = 108;
 
-/** checked: sorumlu, bırakma fotoğrafında görünmeyen aletin yerinde olduğunu söylemiş. */
-const sentence = (e: ToolEvent, checked: boolean) =>
-  `${e.actorName} ${checked ? 'yerinde gördü' : EVENT[e.kind].verb}`;
-const isTaking = (e: ToolEvent) => e.kind === 'taken' || e.kind === 'transferred';
+/** Aynı olay türü öncesine göre başka şey anlatır. before: hemen önceki olay, yoksa undefined. */
+function verb(e: ToolEvent, before: ToolEvent | undefined): string {
+  if (isFinished(e)) return 'bitti dedi';
+  if (e.kind === 'restored' && before) {
+    if (isFinished(before)) return 'yenisini ekledi';
+    // Bırakma fotoğrafındaki eksiğe bakmış; alet o sırada yeniden alınmış da olabilir.
+    if (before.kind !== 'lost' && before.kind !== 'broken') return 'yerinde gördü';
+  }
+  return EVENT[e.kind].verb;
+}
 
 /** Olaydan hemen önce alet başka birinin üstündeyse o kişi (sorumlu onun yerine işlem yapmış). */
 function takenBy(events: ToolEvent[], index: number): string | null {
@@ -60,7 +69,7 @@ export default function Tool() {
   const [attempt, setAttempt] = useState(0);
   const [showAll, setShowAll] = useState(false);
   const [photo, setPhoto] = useState<{ path: string; caption: string } | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<'restore' | 'finish' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -94,10 +103,26 @@ export default function Tool() {
     try {
       await backend.restore(unit.toolId);
       await refresh();
-      setConfirming(false);
+      setConfirming(null);
     } catch (e) {
       setError(toAppError(e).message);
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const finish = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await backend.finish(unit.toolId);
+      router.dismissTo({
+        pathname: '/',
+        params: { done: `${fullName(unit)} bitti olarak kaydedildi, Alınacaklar listesine yazıldı.` },
+      });
+      await refresh();
+    } catch (e) {
+      setError(toAppError(e).message);
       setBusy(false);
     }
   };
@@ -109,10 +134,14 @@ export default function Tool() {
   const canAct = loan && (mine || manager);
   const problem = unit.status === 'lost' || unit.status === 'broken';
   const many = (types.find((t) => t.typeId === unit.typeId)?.units.length ?? 1) > 1;
+  const usable = !problem && (!loan || canAct);
+  const consumable = CONSUMABLE.includes(unit.category);
+  const story = unit.status === 'lost' && events ? lastSeen(events) : null;
   const report = (status: 'lost' | 'broken') =>
     router.navigate({ pathname: '/tool/report', params: { id: unit.toolId, status } });
   const enlarge = (path: string, caption: string) => setPhoto({ path, caption });
 
+  const incomplete = unit.unseen?.note.startsWith('Takımda');
   const picture = unit.photoPath;
   const thumb = <ToolPhoto path={picture} category={unit.category} size={PHOTO} />;
   return (
@@ -155,36 +184,72 @@ export default function Tool() {
         </T>
       )}
 
+      {story && (
+        <LastSeen story={story} photo={story.seen?.photoPath && (
+          <PhotoButton label="En son görüldüğü fotoğraf"
+            onPress={() => enlarge(story.seen!.photoPath!,
+              `${story.seen!.actorName}, ${when(story.seen!.createdAt)}`)}>
+            <ToolPhoto path={story.seen.photoPath} wide />
+          </PhotoButton>
+        )} />
+      )}
+
       {unit.unseen && manager && (
         <Card style={{ gap: space.m }}>
           <Warning text={unit.unseen.note} />
-          <T>{`${unit.unseen.by} bıraktı, ${when(unit.unseen.at)}. Yerine bak, yoksa kayıp bildir.`}</T>
-          <Button label="Yerinde, gördüm" icon="check" busy={busy} onPress={restore} />
+          <T>
+            {`${unit.unseen.by} bıraktı, ${when(unit.unseen.at)}. ${incomplete
+              ? 'Parça bulununca aşağıdaki düğmeye bas, uyarı o zamana kadar durur.'
+              : 'Yerine bak, yoksa kayıp bildir.'}`}
+          </T>
+          <Button label={incomplete ? 'Parça tamam' : 'Yerinde, gördüm'} icon="check"
+            busy={busy && !confirming} disabled={busy} onPress={restore} />
+        </Card>
+      )}
+      {usable && consumable && (
+        <Card style={{ gap: space.m }}>
+          {confirming === 'finish' ? (
+            <>
+              <T>{`${fullName(unit)} bitti mi? Listeden kalkar, yenisi alınınca geri gelir.`}</T>
+              <Button label="Evet, bitti" icon="check" busy={busy} onPress={finish} />
+              <Button kind="plain" label="Vazgeç" disabled={busy} onPress={() => setConfirming(null)} />
+            </>
+          ) : (
+            <>
+              <Button label="Bitti" icon="check" disabled={busy} onPress={() => setConfirming('finish')} />
+              <T v="small" tint={color.quiet}>
+                {`${mine ? 'Geri getirmen gerekmez, üstünden düşer. ' : ''}Sorumlunun Alınacaklar listesine yazılır.`}
+              </T>
+            </>
+          )}
         </Card>
       )}
       {canAct && (
         <View style={styles.pair}>
-          <Button kind="primary" style={{ flex: 1 }} label={mine ? 'Bırak' : 'Geri alındı'}
+          <Button kind={consumable ? 'plain' : 'primary'} style={{ flex: 1 }}
+            label={!mine ? 'Geri alındı' : consumable ? 'Kalanı bırak' : 'Bırak'}
             onPress={() => router.navigate({ pathname: '/return', params: { loan: loan.loanId } })} />
           <Button kind="plain" label="Süreyi uzat" style={{ flex: 1 }}
             onPress={() => router.navigate({ pathname: '/tool/extend', params: { id: unit.toolId } })} />
         </View>
       )}
-      {!problem && (!loan || canAct) && (
+      {usable && (
         <View style={styles.pair}>
           <Button kind="danger" label="Kayıp bildir" style={{ flex: 1 }} onPress={() => report('lost')} />
-          <Button kind="danger" label="Bozuk bildir" style={{ flex: 1 }} onPress={() => report('broken')} />
+          {!consumable && (
+            <Button kind="danger" label="Bozuk bildir" style={{ flex: 1 }} onPress={() => report('broken')} />
+          )}
         </View>
       )}
-      {problem && manager && (confirming ? (
+      {problem && manager && (confirming === 'restore' ? (
         <>
           <T>Alet yeniden Atölyede görünecek ve herkes alabilecek.</T>
           <Button label="Evet, kullanıma aç" busy={busy} onPress={restore} />
-          <Button kind="plain" label="Vazgeç" disabled={busy} onPress={() => setConfirming(false)} />
+          <Button kind="plain" label="Vazgeç" disabled={busy} onPress={() => setConfirming(null)} />
         </>
       ) : (
         <Button label={unit.status === 'lost' ? 'Bulundu, kullanıma aç' : 'Onarıldı, kullanıma aç'}
-          onPress={() => setConfirming(true)} />
+          onPress={() => setConfirming('restore')} />
       ))}
       {manager && (
         <Button kind="plain" icon="pencil-outline" label="Kaydı düzenle"
@@ -199,7 +264,7 @@ export default function Tool() {
       {!events && !historyError && <Loading />}
       {events?.slice(0, showAll ? undefined : RECENT).map((e, i) => (
         <EventRow key={e.id} event={e} takenBy={takenBy(events, i)} onPhoto={enlarge}
-          checked={e.kind === 'restored' && events[i + 1]?.kind === 'returned'} />
+          text={`${e.actorName} ${verb(e, events[i + 1])}`} />
       ))}
       {events && events.length > RECENT && !showAll && (
         <Button kind="plain" label="Daha eskileri göster" onPress={() => setShowAll(true)} />
@@ -211,11 +276,10 @@ export default function Tool() {
 
 type OnPhoto = (path: string, caption: string) => void;
 
-function EventRow({ event: e, takenBy: holder, checked, onPhoto }: {
-  event: ToolEvent; takenBy: string | null; checked: boolean; onPhoto: OnPhoto;
+function EventRow({ event: e, takenBy: holder, text, onPhoto }: {
+  event: ToolEvent; takenBy: string | null; text: string; onPhoto: OnPhoto;
 }) {
   const { icon, tint } = EVENT[e.kind];
-  const text = sentence(e, checked);
   const minor = e.kind === 'added' || e.kind === 'extended';
   const due = e.dueAt && `${e.kind === 'extended' ? 'Yeni dönüş' : 'Dönüş'}: ${when(e.dueAt)}`;
   // İlk alışla aynı fotoğraf; hemen üstündeki satırda zaten duruyor.
@@ -228,7 +292,7 @@ function EventRow({ event: e, takenBy: holder, checked, onPhoto }: {
         <T v="small" tint={color.quiet}>{when(e.createdAt)}</T>
         {due && <T v="small" tint={color.quiet}>{due}</T>}
         {!isTaking(e) && holder && <T v="small">{`Aleti alan: ${holder}`}</T>}
-        {e.note && (e.kind === 'returned' ? <Warning text={e.note} />
+        {e.note && !isFinished(e) && (e.kind === 'returned' ? <Warning text={e.note} />
           : <T v="small">{`${e.kind === 'transferred' ? 'Önceki kişi' : 'Not'}: ${e.note}`}</T>)}
       </View>
       {photo && (

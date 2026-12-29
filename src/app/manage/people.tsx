@@ -21,6 +21,17 @@ const share = (workshop: string, i: Pick<Invite, 'email' | 'code'>) =>
     ].filter(Boolean).join('\n'),
   }).catch(() => undefined);
 
+const sendPassword = (workshop: string, password: string) =>
+  Share.share({
+    message: [
+      `${workshop} için geçici şifren: ${password}`,
+      'Uygulamaya e-postan ve bu şifreyle gir, sonra kişi simgesine basıp şifreni değiştir.',
+    ].join('\n'),
+  }).catch(() => undefined);
+
+/** Yanlışlıkla basınca geri dönüşü zor olan iş, ikinci dokunuşla olur. */
+type Question = { id: string; text: string; yes: string; danger?: boolean; work: () => Promise<unknown> };
+
 export default function People() {
   const me = useMe();
   const [people, setPeople] = useState<Profile[] | null>(null);
@@ -28,6 +39,7 @@ export default function People() {
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [password, setPassword] = useState<{ id: string; text: string } | null>(null);
+  const [question, setQuestion] = useState<Question | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,6 +59,7 @@ export default function People() {
     setError(null);
     try {
       await work();
+      setQuestion(null);
       await load();
     } catch (e) {
       setError(toAppError(e).message);
@@ -54,6 +67,15 @@ export default function People() {
       setBusy(false);
     }
   };
+
+  const asking = (id: string) => question?.id === id && (
+    <>
+      <T>{question.text}</T>
+      <Button kind={question.danger ? 'danger' : 'primary'} label={question.yes} busy={busy}
+        onPress={() => act(question.work)} />
+      <Button kind="plain" label="Vazgeç" disabled={busy} onPress={() => setQuestion(null)} />
+    </>
+  );
 
   return (
     <Page>
@@ -69,13 +91,26 @@ export default function People() {
             <T v="strong">{i.fullName}</T>
             <T v="small" tint={color.quiet}>{i.email}</T>
           </View>
-          <T v="title" selectable style={{ letterSpacing: 3 }}>{i.code}</T>
-          <View style={{ flexDirection: 'row', gap: space.s }}>
-            <Button kind="plain" icon="share-variant" label="Paylaş" style={{ flex: 1 }}
-              onPress={() => share(me.workshop, i)} />
-            <Button kind="danger" label="İptal et" style={{ flex: 1 }} disabled={busy}
-              onPress={() => act(() => backend.cancelInvite(i.email))} />
-          </View>
+          {i.expired
+            ? <T tint={color.amber}>Davetin süresi doldu. Yenilersen yeni bir kod çıkar.</T>
+            : <T v="title" selectable style={{ letterSpacing: 3 }}>{i.code}</T>}
+          {asking(i.email) || (
+            <View style={{ flexDirection: 'row', gap: space.s }}>
+              {i.expired ? (
+                <Button kind="plain" icon="refresh" label="Yenile" style={{ flex: 1 }} disabled={busy}
+                  onPress={() => act(() => backend.invite(i.email, i.fullName, i.role))} />
+              ) : (
+                <Button kind="plain" icon="share-variant" label="Paylaş" style={{ flex: 1 }}
+                  onPress={() => share(me.workshop, i)} />
+              )}
+              <Button kind="danger" label={i.expired ? 'Sil' : 'İptal et'} style={{ flex: 1 }} disabled={busy}
+                onPress={() => setQuestion({
+                  id: i.email, danger: true, yes: i.expired ? 'Evet, sil' : 'Evet, iptal et',
+                  text: i.expired ? 'Davet listeden kalkar.' : 'Gönderdiğin kod artık çalışmaz.',
+                  work: () => backend.cancelInvite(i.email),
+                })} />
+            </View>
+          )}
         </Card>
       ))}
 
@@ -94,10 +129,14 @@ export default function People() {
               </View>
               {editable && (
                 <Button kind="plain" label={open === p.id ? 'Kapat' : 'Düzenle'}
-                  onPress={() => { setOpen(open === p.id ? null : p.id); setPassword(null); }} />
+                  onPress={() => {
+                    setOpen(open === p.id ? null : p.id);
+                    setPassword(null);
+                    setQuestion(null);
+                  }} />
               )}
             </View>
-            {editable && open === p.id && (
+            {editable && open === p.id && (asking(p.id) || (
               <>
                 {p.active && (
                   <Button kind="plain" disabled={busy}
@@ -107,17 +146,30 @@ export default function People() {
                 )}
                 {p.active && (
                   <Button kind="plain" label="Geçici şifre ver" disabled={busy}
-                    onPress={() => act(async () =>
-                      setPassword({ id: p.id, text: await backend.resetPassword(p.id) }))} />
+                    onPress={() => setQuestion({
+                      id: p.id, yes: 'Evet, geçici şifre ver',
+                      text: `${p.fullName} artık eski şifresiyle giremez. Yeni şifreyi sen iletirsin.`,
+                      work: async () =>
+                        setPassword({ id: p.id, text: await backend.resetPassword(p.id) }),
+                    })} />
                 )}
                 {password?.id === p.id && (
-                  <Notice text={`Geçici şifre: ${password.text}. Kişiye ilet; bir daha gösterilmez.`} />
+                  <>
+                    <Notice text="Geçici şifre aşağıda. Kişiye ilet, bir daha gösterilmez." />
+                    <T v="title" selectable>{password.text}</T>
+                    <Button icon="share-variant" label="Şifreyi paylaş"
+                      onPress={() => sendPassword(me.workshop, password.text)} />
+                  </>
                 )}
                 <Button kind={p.active ? 'danger' : 'plain'} disabled={busy}
                   label={p.active ? 'Hesabı kapat' : 'Hesabı yeniden aç'}
-                  onPress={() => act(() => backend.setMember(p.id, p.role, !p.active))} />
+                  onPress={() => (p.active ? setQuestion({
+                    id: p.id, danger: true, yes: 'Evet, hesabı kapat',
+                    text: `${p.fullName} artık uygulamaya giremez. Geçmişi durur, istersen yeniden açarsın.`,
+                    work: () => backend.setMember(p.id, p.role, false),
+                  }) : act(() => backend.setMember(p.id, p.role, true)))} />
               </>
-            )}
+            ))}
           </Card>
         );
       })}

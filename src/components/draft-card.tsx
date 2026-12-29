@@ -1,16 +1,21 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { findType, sameChoice, splitSize, type Option, type PlannedItem } from '@/lib/plan';
+import {
+  findType, guesses, guessLabels, sameChoice, sizeMissing, splitSize, type Option, type PlannedItem,
+} from '@/lib/plan';
 import { fullName, searchTypes } from '@/lib/tools';
 import type { ToolType } from '@/lib/types';
 import { useDraft } from '@/state/draft';
 import { color, space } from '@/theme';
+import { NumberBadge } from './numbered-photo';
 import { ToolPhoto } from './tool-photo';
 import { Button, Card, Chip, Choice, Field, Icon, T } from './ui';
 
 /** Fotoğraftan kesilen tek alet: adı, kaydı ve gerekirse sorusu. */
-export function DraftCard({ planned, types, editing, onEdit }: {
+export function DraftCard({ planned, types, editing, no, onEdit }: {
   planned: PlannedItem; types: ToolType[]; editing: boolean; onEdit: (on: boolean) => void;
+  /** Fotoğraftaki numarası; elle eklenende yok. */
+  no?: number;
 }) {
   const { update, remove } = useDraft();
   const { item, options, selected, available, mine, nameMissing } = planned;
@@ -31,33 +36,36 @@ export function DraftCard({ planned, types, editing, onEdit }: {
   };
   const close = () => { tidy(); onEdit(false); };
 
-  const shown = !!selected || (nameMissing && !editing);
+  const unsure = !item.sure && !nameMissing && !editing;
+  const shown = !unsure && (!!selected || (nameMissing && !editing));
   const status = nameMissing ? { text: 'Aletin adını yaz', tint: color.red }
-    : !item.sure ? { text: 'Emin değilim, adını kontrol et', tint: color.amber }
     : !type ? { text: 'Listeye yeni eklenecek', tint: color.quiet }
     : selected?.kind === 'transfer' ? { text: 'Kayıt sana geçecek', tint: color.green }
     : selected?.kind === 'new_unit'
       ? { text: 'Listeye bir tane daha eklenecek', tint: color.quiet }
     : mine > 0
       ? { text: `Üstünde zaten ${mine} tane var, aynı aletse çıkar`, tint: color.amber }
-    : { text: 'Listede var', tint: color.green };
+    : null; // Listede var: söylenecek bir şey yok.
 
   // Yeni sanılan alet, listede ölçüsüyle duruyor olabilir; düzeltmeye girmeden de sorulur.
-  const suggestions = (editing || !type) && item.name.trim().length > 1
+  const suggestions = (editing || (!type && !unsure)) && item.name.trim().length > 1
     ? searchTypes(item.name, types).filter((t) => t.typeId !== item.typeId).slice(0, 4) : [];
   // Tek seçenek varsa sorma. Atölyede varsa da sorma; "bu başka bir tane" düzenlemede durur.
-  const ask = !!type && options.length + mine > 1
+  const ask = !!type && !unsure && options.length + mine > 1
     && (!selected || editing || item.choice !== null);
 
   return (
     <Card style={[{ gap: space.m }, !selected && !editing && styles.waiting]}>
       <View style={styles.row}>
-        <ToolPhoto uri={item.cropUri} category={item.category} size={84} label={title} />
+        <View>
+          <ToolPhoto uri={item.cropUri} category={item.category} size={72} label={title} />
+          {no && <View style={styles.no} accessible={false}><NumberBadge no={no} /></View>}
+        </View>
         <Pressable style={{ flex: 1, gap: 2 }} accessibilityRole="button"
-          accessibilityLabel={`${title}, ${shown ? `${status.text}, ` : ''}düzelt`}
+          accessibilityLabel={`${title}, ${shown && status ? `${status.text}, ` : ''}düzelt`}
           onPress={() => (editing ? close() : onEdit(true))}>
           <T v="strong">{title}</T>
-          {shown && <T v="small" tint={status.tint}>{status.text}</T>}
+          {shown && status && <T v="small" tint={status.tint}>{status.text}</T>}
           {!editing && <T v="small" tint={color.green} style={{ fontWeight: '700' }}>Düzelt</T>}
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`${title}, çıkar`}
@@ -66,6 +74,10 @@ export function DraftCard({ planned, types, editing, onEdit }: {
         </Pressable>
       </View>
 
+      {unsure && (
+        <Guess text={sizeMissing(item, types) ? 'Ölçüsü okunmuyor. Hangisi?' : 'Emin değilim. Hangisi?'}
+          list={guesses(item, types)} onPick={rename} onOther={() => onEdit(true)} />
+      )}
       {editing && (
         <Field label="Aletin adı" value={item.name} autoFocus={nameMissing} maxLength={80}
           placeholder="Örneğin kargaburun" onChangeText={(t) => rename(t, item.size)} />
@@ -110,6 +122,30 @@ export function DraftCard({ planned, types, editing, onEdit }: {
   );
 }
 
+/** Emin olunmayan alet: benzerlerden biri tek dokunuşla seçilir, hiçbiri değilse adı yazılır. */
+function Guess({ text, list, onPick, onOther }: {
+  text: string; list: ReturnType<typeof guesses>; onPick: (name: string, size: string | null) => void;
+  onOther: () => void;
+}) {
+  const labels = guessLabels(list);
+  const only = list.length === 1;
+  return (
+    <View style={{ gap: space.s }}>
+      <T v="small" tint={color.amber} style={{ fontWeight: '700' }}>
+        {only ? 'Emin değilim. Adı doğru mu?' : text}
+      </T>
+      <View style={styles.chips}>
+        {list.map((g, i) => (
+          <Button key={labels[i]} kind="plain" label={only ? 'Evet, doğru' : labels[i]}
+            style={styles.guess} onPress={() => onPick(g.name, g.size)} />
+        ))}
+        <Button kind="plain" label={only ? 'Hayır, düzelt' : 'Başka'} style={styles.guess}
+          onPress={onOther} />
+      </View>
+    </View>
+  );
+}
+
 function describe({ choice, unit }: Option, type: ToolType): { label: string; detail?: string } {
   if (choice.kind === 'existing') return { label: 'Atölyedekilerden biri' };
   if (choice.kind !== 'transfer' || !unit) {
@@ -128,5 +164,7 @@ const styles = StyleSheet.create({
   waiting: { borderWidth: 2, borderColor: color.yellow },
   row: { flexDirection: 'row', gap: space.m, alignItems: 'center' },
   remove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start' },
+  no: { position: 'absolute', top: -10, left: -10 },
+  guess: { flexGrow: 1, minWidth: 88 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
 });

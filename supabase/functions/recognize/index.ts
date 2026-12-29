@@ -24,10 +24,12 @@ Deno.serve(async (req) => {
     throw e;
   }
 
-  // Yalnızca hâlâ en az bir aleti olan türler; kaldırılanlar önerilmez.
+  // Yalnızca hâlâ en az bir aleti olan veya bitip yenisi beklenen türler; kaldırılanlar önerilmez.
   const types = await caller.admin.from("tool_types")
-    .select("id, name, size, category, tools!inner(status)")
-    .eq("workshop_id", caller.workshopId).neq("tools.status", "removed").order("name").limit(1000);
+    .select("id, name, size, category, tools!inner(status, finished_at)")
+    .eq("workshop_id", caller.workshopId)
+    .or("status.neq.removed,finished_at.not.is.null", { referencedTable: "tools" })
+    .order("name").limit(1000);
   if (types.error) throw types.error;
   const catalog: CatalogType[] = types.data;
 

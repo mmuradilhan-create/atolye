@@ -8,7 +8,11 @@ export type Profile = {
 };
 /** Giriş yapan kişi. */
 export type Me = Profile & { workshop: string };
-export type Invite = { email: string; fullName: string; role: Role; code: string };
+export type Invite = {
+  email: string; fullName: string; role: Role; code: string;
+  /** Süresi dolmuş, bu kodla artık girilemez. */
+  expired: boolean;
+};
 
 /** Tek bir fiziksel alet: "Pense #2". */
 export type ToolUnit = {
@@ -25,7 +29,7 @@ export type ToolUnit = {
   holderName: string | null;
   takenAt: Date | null;
   dueAt: Date | null;
-  /** Atölyede sayılıyor ama son bırakma fotoğrafında yoktu veya takımı eksikti; yerine bakılmadı. */
+  /** Bırakma fotoğrafında yoktu veya takımı eksikti; sorumlu henüz yerine bakmadı. */
   unseen: { note: string; by: string; at: Date } | null;
 };
 
@@ -46,6 +50,15 @@ export type ToolType = {
   photoPath: string | null;
   units: ToolUnit[];
 };
+
+/** Biten malzeme; yenisi alınana kadar Alınacaklar listesinde durur. */
+export type ShoppingItem = {
+  toolId: string; name: string; size: string | null; category: string; photoPath: string | null;
+  by: string; at: Date;
+};
+
+/** Son 30 günde yapılan otomatik tanıma ve atölyenin hakkı. */
+export type PhotoUsage = { used: number; allowed: number };
 
 export type EventKind =
   | 'added' | 'taken' | 'returned' | 'extended' | 'transferred'

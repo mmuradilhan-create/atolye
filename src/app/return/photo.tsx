@@ -7,7 +7,7 @@ import { ToolPhoto } from '@/components/tool-photo';
 import { Button, Card, Choice, Empty, Icon, Notice, Page, T } from '@/components/ui';
 import { backend } from '@/lib/backend';
 import type { ReturnCheck } from '@/lib/backend/types';
-import { AppError, toAppError } from '@/lib/errors';
+import { AppError, toAppError, type ErrorCode } from '@/lib/errors';
 import { keepFull } from '@/lib/full-photos';
 import { cropPhotos, normalizePhoto, type RawPhoto } from '@/lib/photo';
 import { fullName } from '@/lib/tools';
@@ -24,6 +24,11 @@ const CHECK_MS = 45_000;
 type Shot = { raw: RawPhoto; sent: Promise<Photo> };
 type Check = ReturnCheck | 'working' | 'slow' | 'failed';
 
+const LIMITS: Partial<Record<ErrorCode, string>> = {
+  daily_limit: 'Bugünkü fotoğraf kontrol hakkın doldu.',
+  monthly_limit: 'Atölyenin bu ayki fotoğraf kontrol hakkı doldu.',
+};
+
 const isMissing = (t: Checked) => t.seen === 'no' || t.missing !== null;
 const names = (list: LoanedUnit[]) =>
   (list.length > 2 ? `${list.length} alet` : list.map(fullName).join(' ve '));
@@ -35,6 +40,8 @@ export default function ReturnPhoto() {
   const [asked] = useState(() => out.filter((u) => loans.split(',').includes(u.loanId)));
   const [shot, setShot] = useState<Shot | null>(null);
   const [check, setCheck] = useState<Check>('working');
+  /** Tanıma hakkı dolduysa yeniden denemek boşunadır; sebebi yazılır. */
+  const [limit, setLimit] = useState<string | null>(null);
   /** Görünmeyen veya emin olunamayan aletin cevabı: true ise bırakılmadı, üstünde kalıyor. */
   const [stays, setStays] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
@@ -49,15 +56,18 @@ export default function ReturnPhoto() {
     setCheck('working');
     setStays({});
     setError(null);
+    setLimit(null);
     const slow = setTimeout(() => { if (mine === turn.current) setCheck('slow'); }, SLOW_MS);
     let result: ReturnCheck | 'failed';
     try {
       result = await Promise.race([
         sent.then((photo) => backend.checkReturn(photo, units.map((u) => u.loanId))),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new AppError('offline')), CHECK_MS)),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new AppError('too_slow')), CHECK_MS)),
       ]);
     } catch (e) {
-      if (toAppError(e).code === 'loan_gone') void refresh();
+      const { code } = toAppError(e);
+      if (code === 'loan_gone') void refresh();
+      if (mine === turn.current) setLimit(LIMITS[code] ?? null);
       result = 'failed';
     }
     clearTimeout(slow);
@@ -192,7 +202,7 @@ export default function ReturnPhoto() {
           )}
         </>
       }>
-        <Result check={check} total={units.length} seen={pick((t) => t.seen === 'yes').length}
+        <Result check={check} limit={limit} total={units.length} seen={pick((t) => t.seen === 'yes').length}
           missing={missing.length} unsure={unsure.length} onRetry={() => { if (!busy) void run(shot); }} />
         {/* Sorulacak alet varsa önce o görünsün, fotoğraf altında kalsın. */}
         {doubtful.length === 0 && picture}
@@ -219,14 +229,17 @@ export default function ReturnPhoto() {
 }
 
 /** Ekranın en üstündeki tek cümle: sonuç ne, şimdi ne yapmalı. */
-function Result({ check, total, seen, missing, unsure, onRetry }: {
-  check: Check; total: number; seen: number; missing: number; unsure: number; onRetry: () => void;
+function Result({ check, limit, total, seen, missing, unsure, onRetry }: {
+  check: Check; limit: string | null; total: number; seen: number; missing: number; unsure: number; onRetry: () => void;
 }) {
   if (check === 'working') {
     return <Notice text="Aletler fotoğrafta aranıyor. Birkaç saniye sürer, sonra onaylarsın." />;
   }
   if (check === 'slow') {
     return <Notice text="Kontrol uzun sürdü. Bekleyebilirsin ya da aletlerin yerinde olduğuna kendin bakıp bırakabilirsin." />;
+  }
+  if (check === 'failed' && limit) {
+    return <Notice text={`${limit} Aletlerin yerinde olduğuna kendin bak, sonra bırak.`} />;
   }
   if (check === 'failed') {
     return <Notice action="Tekrar kontrol et" onAction={onRetry}

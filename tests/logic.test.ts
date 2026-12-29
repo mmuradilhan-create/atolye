@@ -8,9 +8,13 @@ import ts from 'typescript';
 
 import { duePresets, remaining, when } from '../src/lib/dates.ts';
 import { photoSize } from '../src/lib/photo-size.ts';
-import { planItems, toTakeItem, type DraftItem } from '../src/lib/plan.ts';
+import { lastSeen } from '../src/lib/history.ts';
+import { readInvite } from '../src/lib/invite.ts';
+import {
+  guesses, guessLabels, planItems, sizeMissing, toTakeItem, type DraftItem,
+} from '../src/lib/plan.ts';
 import { countCategories, groupTypes, matchType, searchTypes, typeKey } from '../src/lib/tools.ts';
-import type { LoanedUnit, ToolStatus, ToolUnit } from '../src/lib/types.ts';
+import type { EventKind, LoanedUnit, ToolEvent, ToolStatus, ToolUnit } from '../src/lib/types.ts';
 
 // Hatırlatma ve yenileme kuralları telefon paketlerini ister. Onların yerine aşağıdaki sahte telefon geçer.
 const phone = {
@@ -92,7 +96,7 @@ const unit = (typeId: string, status: ToolStatus, holderId: string | null = null
 });
 const item = (typeId: string | null, change: Partial<DraftItem> = {}): DraftItem => ({
   key: `k${++n}`, name: typeId ?? 'Yeni', size: null, category: 'Anahtar', typeId, sure: true,
-  cropUri: null, choice: null, ...change,
+  cropUri: null, box: null, choice: null, ...change,
 });
 const plan = (items: DraftItem[], units: ToolUnit[]) => planItems(items, groupTypes(units), 'ben');
 
@@ -108,6 +112,50 @@ test('ad eşleştirme büyük harf, boşluk ve Türkçe karaktere takılmaz ama 
   assert.equal(matchType('kombine anahtar', null, types), undefined);
   assert.equal(searchTypes('anahtar 13', types).length, 1);
   assert.equal(searchTypes('anahtar 14', types).length, 0);
+});
+
+test('emin olunmayan alet cevaplanmadan kaydedilmez, ölçüler tek dokunuşla seçilir', () => {
+  const of = (name: string, size: string | null) => ({ ...unit(`${name}${size}`, 'available'), name, size });
+  const units = [of('Torx tornavida', 'T10'), of('Torx tornavida', 'T9'), of('Pense', null)];
+  const types = groupTypes(units);
+  const unread = item(null, { name: 'torx tornavida', sure: false });
+  assert.equal(sizeMissing(unread, types), true);
+  assert.equal(sizeMissing(item(null, { name: 'Pense' }), types), false);
+  assert.equal(plan([unread], units)[0].selected, null);
+  assert.deepEqual(guessLabels(guesses(unread, types)), ['T9', 'T10']);
+  // Fotoğrafta T25 okunmuş ama listeden T9 seçilmişti: okunan önce gelir.
+  assert.deepEqual(guessLabels(guesses({ ...unread, size: 'T25' }, types)), ['T25', 'T9', 'T10']);
+  const known = item('Torx tornavidaT10', { name: 'Torx tornavida', size: 'T10', sure: false });
+  assert.deepEqual(guessLabels(guesses(known, types)), ['T10', 'T9']);
+  assert.equal(plan([known], units)[0].selected, null);
+  assert.deepEqual(plan([{ ...known, sure: true }], units)[0].selected, { kind: 'existing' });
+  assert.deepEqual(guessLabels(guesses(item(null, { name: 'Keser', sure: false }), types)), ['Keser']);
+  // Emin olunmayan alet, sıradaki emin olunanın yerini tutmaz.
+  assert.deepEqual(plan([known, { ...known, key: 'b', sure: true }], units)[1].selected, { kind: 'existing' });
+});
+
+test('davet mesajının tamamı yapıştırılınca kod ve e-posta ayıklanır', () => {
+  const lines = ['Atölye seni Atölye uygulamasına davet ediyor.', 'Android için indir: https://x.co/functions/v1/install',
+    'E-posta: ali.can@example.com', 'Davet kodu: K7MPQ2RS', 'Uygulamayı açınca "Davet kodum var" seçeneğine bas.'];
+  const found = { code: 'K7MPQ2RS', email: 'ali.can@example.com' };
+  // Tek satırlık kutu satır sonunu boşluğa çevirir ya da siler.
+  for (const gap of ['\n', ' ', '']) assert.deepEqual(readInvite(lines.join(gap)), found);
+  assert.deepEqual(readInvite('Davet kodu: k7mpq2rs'), { code: 'K7MPQ2RS', email: null });
+  assert.deepEqual(readInvite(' k7mpq2rs '), { code: 'k7mpq2rs', email: null });
+  assert.deepEqual(readInvite('K7M'), { code: 'K7M', email: null });
+});
+
+test('kayıp aletin en son görüldüğü an: görünmeden bırakılan sayılmaz', () => {
+  const event = (kind: EventKind, note: string | null = null, photoPath: string | null = 'foto'): ToolEvent =>
+    ({ id: ++n, kind, actorName: 'Ali', dueAt: null, note, photoPath, createdAt: new Date() });
+  const lost = event('lost', 'Yerinde yok', null);
+  const [taken, clean, unseen] = [event('taken'), event('returned'), event('returned', 'Fotoğrafta yok')];
+  assert.equal(lastSeen([clean, taken]), null);
+  assert.deepEqual(lastSeen([lost, clean, taken]), { lost, seen: clean, between: [] });
+  const extended = event('extended', null, null);
+  assert.deepEqual(lastSeen([lost, unseen, extended, taken, clean]), { lost, seen: taken, between: [unseen] });
+  assert.equal(lastSeen([lost, event('returned', 'Takımda eksik: uç')])!.seen!.note, 'Takımda eksik: uç');
+  assert.deepEqual(lastSeen([lost, event('added')]), { lost, seen: null, between: [] });
 });
 
 test('kategori düğmeleri: çok aleti olan önce, Diğer hep sonda', () => {

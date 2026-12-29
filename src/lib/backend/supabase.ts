@@ -4,13 +4,18 @@ import { randomUUID } from 'expo-crypto';
 import { AppState, Platform } from 'react-native';
 
 import { AppError, type ErrorCode, toAppError } from '../errors';
-import type { Box, Checked, EventKind, Me, Photo, Profile, Role, TakeItem, ToolEvent, ToolStatus, ToolUnit } from '../types';
+import { INVITE_DAYS } from '../invite';
+import type {
+  Box, Checked, EventKind, Me, Photo, PhotoUsage, Profile, Role, ShoppingItem, TakeItem, ToolEvent,
+  ToolStatus, ToolUnit,
+} from '../types';
 import type { Backend, NewWorkshop, Recognition, ReturnCheck, ReturnInput, TakeInput } from './types';
 
 const BUCKET = 'photos';
 /** Tam boy fotoğraf küçüğünün yanında durur; veritabanında yalnızca küçüğün yeri yazar. */
 const fullPath = (path: string) => path.replace(/\.jpg$/, '-tam.jpg');
 const PAGE = 1000;
+const DAY = 24 * 3_600_000;
 const URL_SECONDS = 3600;
 
 type OverviewRow = {
@@ -133,7 +138,9 @@ export class SupabaseBackend implements Backend {
       if (error.code === 'user_already_exists') throw new AppError('already_member', error);
       if (error.code === 'email_address_invalid') throw new AppError('email_invalid', error);
       // Veritabanının reddini sunucu genel bir 500 olarak iletir.
-      if (error.status === 500) throw new AppError(refused, error);
+      if (error.status === 500 && /database error/i.test(error.message)) {
+        throw new AppError(refused, error);
+      }
       throw toAppError(error);
     }
     if (!created.session) throw new AppError('unknown', 'E-posta onayı açık kalmış (README → Kurulum)');
@@ -179,7 +186,7 @@ export class SupabaseBackend implements Backend {
     };
     const rows = await run(this.db.from('tool_events')
       .select('id, kind, due_at, note, photo_path, created_at, actor:profiles(full_name)')
-      .eq('tool_id', toolId).order('id', { ascending: false }).limit(50).returns<Row[]>());
+      .eq('tool_id', toolId).order('id', { ascending: false }).limit(200).returns<Row[]>());
     return (rows ?? []).map((r) => ({
       id: r.id, kind: r.kind, actorName: r.actor?.full_name ?? '?', dueAt: date(r.due_at),
       note: r.note, photoPath: r.photo_path, createdAt: new Date(r.created_at),
@@ -284,6 +291,36 @@ export class SupabaseBackend implements Backend {
   report(toolId: string, status: 'lost' | 'broken', note: string) {
     return this.rpc('report_tool', { p_tool_id: toolId, p_status: status, p_note: note });
   }
+  finish(toolId: string) {
+    return this.rpc('finish_tool', { p_tool_id: toolId });
+  }
+
+  async shopping(): Promise<ShoppingItem[]> {
+    type Row = {
+      tool_id: string; name: string; size: string | null; category: string;
+      photo_path: string | null; finished_by: string; finished_at: string;
+    };
+    const rows = await run(this.db.from('shopping_list').select('*')
+      .order('finished_at', { ascending: false }).returns<Row[]>());
+    return (rows ?? []).map((r) => ({
+      toolId: r.tool_id, name: r.name, size: r.size, category: r.category, photoPath: r.photo_path,
+      by: r.finished_by, at: new Date(r.finished_at),
+    }));
+  }
+  settle(toolId: string, bought: boolean) {
+    return this.rpc('settle_finished', { p_tool_id: toolId, p_bought: bought });
+  }
+  async photoUsage(): Promise<PhotoUsage> {
+    const since = new Date(Date.now() - 30 * DAY).toISOString();
+    const [used, workshop] = await Promise.all([
+      this.db.from('recognitions').select('id', { count: 'exact', head: true }).gt('created_at', since),
+      run(this.db.from('workshops').select('monthly_photos')
+        .returns<{ monthly_photos: number }[]>().single()),
+    ]);
+    if (used.error) throw toAppError(used.error);
+    return { used: used.count ?? 0, allowed: workshop!.monthly_photos };
+  }
+
   restore(toolId: string) {
     return this.rpc('restore_tool', { p_tool_id: toolId });
   }
@@ -309,9 +346,10 @@ export class SupabaseBackend implements Backend {
   }
   async invites() {
     const rows = await run(this.db.from('invites')
-      .select('email, full_name, role, code').is('used_at', null).order('created_at'));
+      .select('email, full_name, role, code, created_at').is('used_at', null).order('created_at'));
     return (rows ?? []).map((r) => ({
       email: r.email, fullName: r.full_name, role: r.role as Role, code: r.code,
+      expired: new Date(r.created_at).getTime() < Date.now() - INVITE_DAYS * DAY,
     }));
   }
   invite(email: string, fullName: string, role: Role) {

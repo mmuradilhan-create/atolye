@@ -25,7 +25,7 @@ export const HELP: HelpGroup[] = [
         steps: [
           'Aletleri yan yana koy.',
           '*Bendekiler* ekranında *Al* düğmesine bas, tek fotoğraf çek.',
-          'Çıkan listeye bak. Adı yanlışsa *Düzelt*, eksikse *Alet ekle*, fazlaysa çarpıya bas. *Soruyu cevapla* çıkarsa ona bas.',
+          'Tanınan aletler fotoğrafta numaralıdır. Numarasız kalan varsa *Alet ekle*, adı yanlışsa *Düzelt*, fazlaysa çarpıya bas. *Soruyu cevapla* çıkarsa ona bas.',
           '*Devam* düğmesine bas, geri getireceğin zamanı seç.',
           '*Kaydet* düğmesine bas. Aletler artık senin üstünde.',
         ],
@@ -59,6 +59,7 @@ export const HELP: HelpGroup[] = [
       {
         title: 'Aleti yanlış tanıdı',
         points: [
+          { title: '“Hangisi?” diye soruyorsa', text: 'Aletin üstünde yazan ölçüye ya da doğru ada dokun. Hiçbiri değilse *Başka* düğmesine bas ve adını yaz.' },
           { title: 'Kaydetmediysen', text: 'Aletin altındaki *Düzelt* yazısına bas. Doğru adı yaz ya da altta önerilen adlardan birine dokun.' },
           { title: 'Kaydettiysen', text: 'Sorumluya söyle, kaydı o düzeltir.' },
         ],
@@ -119,9 +120,18 @@ export const HELP: HelpGroup[] = [
         ],
       },
       {
+        title: 'Bant, yapıştırıcı gibi malzeme bitti',
+        lead: 'Malzemenin ekranını aç, *Bitti* düğmesine bas ve onayla. Üstünden düşer, geri getirmen gerekmez. Sorumlunun *Alınacaklar* listesine yazılır.',
+        points: [
+          { title: 'Bir kısmı kaldıysa', text: '*Kalanı bırak* düğmesine bas, yerine koyup fotoğrafını çek.' },
+          { title: 'Yenisi alındıysa', text: 'Her zamanki gibi *Al* ile fotoğrafını çek. Kayıt kendiliğinden geri gelir.' },
+        ],
+        note: '*Bitti* düğmesi yalnızca *Sarf malzeme* ile *Yapıştırıcı ve sprey* kategorilerinde çıkar. Kategori yanlışsa sorumlu düzeltir.',
+      },
+      {
         title: 'Alet kayboldu ya da bozuldu',
         lead: '*Aletler* sekmesinde aleti aç, *Kayıp bildir* ya da *Bozuk bildir* düğmesine bas. Nedenini seç, istersen not yaz ve bildir. Alet üstündeyse düşer, sorumlu listesinde görür.',
-        note: 'Alet başkasının üstündeyse bu düğmeler çıkmaz. O kişi ya da sorumlu bildirir. Kayıp alet bulunursa sorumlu yeniden kullanıma açar.',
+        note: 'Alet başkasının üstündeyse bu düğmeler çıkmaz. O kişi ya da sorumlu bildirir. Kayıp aletin ekranında en son görüldüğü fotoğraf ve zamanı durur. Alet bulunursa sorumlu yeniden kullanıma açar.',
       },
       {
         title: 'Hatırlatma gelmiyor',
@@ -187,7 +197,7 @@ export const HELP: HelpGroup[] = [
         title: 'Sorumlu ne yapar, atölye sahibi ne yapar?',
         points: [
           { title: 'Herkes', text: 'Alır, bırakır, kendi süresini uzatır, kayıp veya bozuk aleti bildirir.' },
-          { title: 'Sorumlu', text: 'Ayrıca gecikenleri izler, ekibe kişi davet eder, alet kayıtlarını düzeltir, başkasının üstündeki aleti geri alır, kayıp veya bozuk aleti yeniden kullanıma açar.' },
+          { title: 'Sorumlu', text: 'Ayrıca gecikenleri izler, ekibe kişi davet eder, biten malzemenin listesini tutar, alet kayıtlarını düzeltir, başkasının üstündeki aleti geri alır, kayıp veya bozuk aleti yeniden kullanıma açar.' },
           { title: 'Atölye sahibi', text: 'Atölyeyi uygulamada açan kişidir. Sorumlunun yaptığı her şeyi yapar. Sorumluları o seçer, geçici şifreyi o verir, hesabı o kapatır, atölyenin adını o değiştirir.' },
         ],
       },
@@ -211,8 +221,9 @@ export const HELP: HelpGroup[] = [
           '*Yönetim* sekmesinde sağ üstteki *Kişiler*, sonra *Kişi davet et* düğmesine bas.',
           'Adını ve e-postasını yaz, *Davet kodu oluştur* düğmesine bas.',
           '*Paylaş* ile kodu ve indirme bağlantısını gönder.',
-          'Kişi uygulamada *Davet kodum var* yazısına basar ve kendi şifresini belirler.',
+          'Kişi uygulamada *Davet kodum var* yazısına basar, gelen mesajı kod kutusuna yapıştırır ve kendi şifresini belirler.',
         ],
+        note: 'Kod 14 gün geçerlidir. Süresi dolan davet listede kalır, *Yenile* düğmesi yeni kod çıkarır.',
       },
       {
         title: 'Başkasının üstündeki alet geri geldi',
@@ -232,8 +243,21 @@ export const HELP: HelpGroup[] = [
         lead: 'Biri aleti bıraktığını söyledi ama bırakma fotoğrafında alet yoktu ya da takımı eksikti. Alete dokun ve yerine bak.',
         points: [
           { title: 'Yerindeyse', text: '*Yerinde, gördüm* düğmesine bas, listeden çıkar.' },
+          { title: 'Takımın parçası eksikse', text: 'Uyarı, takım yeniden alınıp bırakılsa da durur. Parça bulununca *Parça tamam* düğmesine bas.' },
           { title: 'Yerinde değilse', text: 'Bırakana sor. Bulunmazsa *Kayıp bildir* düğmesine bas.' },
         ],
+      },
+      {
+        title: 'Alınacaklar listesi nedir?',
+        lead: 'Ekibin *Bitti* dediği malzemeler *Yönetim* sekmesinde *Alınacaklar* başlığında toplanır. *Paylaş* listeyi mesaj olarak gönderir.',
+        points: [
+          { title: 'Alındı', text: 'Malzeme yeniden *Atölyede* görünür, satır kalkar. Yenisi fotoğrafla alınırsa satır kendiliğinden kalkar.' },
+          { title: 'Artık alınmayacaksa', text: 'Malzemenin adına, sonra *Alınmayacak, çıkar* düğmesine bas.' },
+        ],
+      },
+      {
+        title: 'Otomatik tanıma hakkı nedir?',
+        lead: 'Her atölyenin 30 günde yapabileceği fotoğraf tanıma sayısı sınırlıdır. Hakkın büyük kısmı kullanılınca *Yönetim* sekmesinde uyarı çıkar. Hak dolarsa aletler elle eklenir, bırakma fotoğrafı saklanır ama kontrol edilmez.',
       },
       {
         title: 'Kayıp alet bulundu, bozuk alet onarıldı',
@@ -243,7 +267,7 @@ export const HELP: HelpGroup[] = [
         title: 'Geçici şifre, sorumlu atama, hesap kapatma, atölyenin adı',
         lead: 'Bunları yalnızca atölye sahibi yapar. İlk üçü için *Kişiler* ekranında kişinin yanındaki *Düzenle* düğmesine bas.',
         points: [
-          { title: 'Geçici şifre ver', text: 'Çıkan şifreyi kişiye ilet, bir daha gösterilmez.' },
+          { title: 'Geçici şifre ver', text: 'Onaylayınca kişinin eski şifresi geçersiz olur. Çıkan şifreyi *Şifreyi paylaş* ile ilet, bir daha gösterilmez.' },
           { title: 'Sorumlu yap', text: 'Kişinin ekranında *Yönetim* sekmesi açılır.' },
           { title: 'Hesabı kapat', text: 'Kişi artık giremez, geçmişi durur. Üstünde alet varsa önce geri alınmalı.' },
           { title: 'Atölyenin adı', text: '*Yönetim* sekmesinde sağ üstteki çark simgesine bas, adı yazıp *Adı kaydet* düğmesine bas.' },

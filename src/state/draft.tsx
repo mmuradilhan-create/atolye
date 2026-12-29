@@ -5,7 +5,9 @@ import { backend } from '@/lib/backend';
 import { AppError, toAppError } from '@/lib/errors';
 import { keepFull } from '@/lib/full-photos';
 import { cropPhotos, normalizePhoto, type RawPhoto } from '@/lib/photo';
-import { findType, splitSize, toTakeItem, type DraftItem, type PlannedItem } from '@/lib/plan';
+import {
+  findType, sizeMissing, splitSize, toTakeItem, type DraftItem, type PlannedItem,
+} from '@/lib/plan';
 import type { Box, Photo } from '@/lib/types';
 import { useTools } from './tools';
 
@@ -13,7 +15,7 @@ import { useTools } from './tools';
 const RECOGNIZE_MS = 45_000;
 
 type Draft = {
-  photoUri: string | null;
+  photo: RawPhoto | null;
   status: 'idle' | 'working' | 'ready';
   /** retry: aynı fotoğrafla bir daha denemek işe yarayabilir. */
   error: { text: string; retry: boolean } | null;
@@ -83,7 +85,7 @@ async function send(work: Work, planned: PlannedItem[], dueAt: Date) {
 
 /** Alış sırasındaki taslak. Kaydet'e basılana kadar hiçbir fotoğraf sunucuda saklanmaz. */
 export function DraftProvider({ children }: { children: ReactNode }) {
-  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<RawPhoto | null>(null);
   const [status, setStatus] = useState<Draft['status']>('idle');
   const [error, setError] = useState<Draft['error']>(null);
   const [items, setItems] = useState<DraftItem[]>([]);
@@ -95,7 +97,7 @@ export function DraftProvider({ children }: { children: ReactNode }) {
     const current = newWork(raw);
     work.current = current; // Yeniden çekilirse eski fotoğrafın cevabı yok sayılır.
     const stale = () => work.current !== current;
-    setPhotoUri(raw.uri);
+    setPhoto(raw);
     setItems([]);
     setRemoved(null);
     setError(null);
@@ -107,7 +109,7 @@ export function DraftProvider({ children }: { children: ReactNode }) {
       const result = await Promise.race([
         backend.recognize(current.photo),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new AppError('offline')), RECOGNIZE_MS)),
+          setTimeout(() => reject(new AppError('too_slow')), RECOGNIZE_MS)),
       ]);
       if (stale()) return;
       current.recognitionId = result.recognitionId;
@@ -118,9 +120,13 @@ export function DraftProvider({ children }: { children: ReactNode }) {
         if (crop) current.crops.set(key, { photo: crop, box: t.box });
         const known = t.typeId ? t : findType(t.name, t.size, types);
         const { name, size } = known ?? splitSize(t.name, t.size);
+        const item = { name, size, typeId: known?.typeId ?? null };
+        const { x, y, width, height } = t.box;
         return {
-          key, name, size, category: (known ?? t).category, typeId: known?.typeId ?? null,
-          sure: t.sure, cropUri: crop?.uri ?? null, choice: null,
+          ...item, key, category: (known ?? t).category, cropUri: crop?.uri ?? null, choice: null,
+          sure: t.sure && !sizeMissing(item, types),
+          // Yeri anlaşılmayan alette kutu bütün fotoğraftır; çerçevesi bir şey göstermez.
+          box: x === 0 && y === 0 && width === 1 && height === 1 ? null : t.box,
         };
       });
       if (stale()) return;
@@ -133,7 +139,7 @@ export function DraftProvider({ children }: { children: ReactNode }) {
       const { code, message } = toAppError(e, 'recognition_failed');
       setError(code === 'offline'
         ? { text: 'Sunucuya ulaşılamadı. Fotoğrafın duruyor, bağlantı gelince tekrar dene.', retry: true }
-        : { text: message, retry: code === 'recognition_failed' });
+        : { text: message, retry: ['recognition_failed', 'no_answer', 'too_slow'].includes(code) });
     } finally {
       if (!stale()) setStatus('ready');
     }
@@ -152,7 +158,7 @@ export function DraftProvider({ children }: { children: ReactNode }) {
     const key = randomUUID();
     setItems((list) => [...list, {
       key, name: '', size: null, category: 'Diğer', typeId: null, sure: true, cropUri: null,
-      choice: null,
+      box: null, choice: null,
     }]);
     return key;
   }, []);
@@ -184,15 +190,15 @@ export function DraftProvider({ children }: { children: ReactNode }) {
     if (work.current !== current) return;
     work.current = newWork();
     setItems([]);
-    setPhotoUri(null);
+    setPhoto(null);
     setStatus('idle');
   }, []);
 
   const value = useMemo<Draft>(
     () => ({
-      photoUri, status, error, items, removed: removed?.item ?? null, start, retry, skip, add,
+      photo, status, error, items, removed: removed?.item ?? null, start, retry, skip, add,
       update, remove, undo, save,
     }),
-    [photoUri, status, error, items, removed, start, retry, skip, add, update, remove, undo, save]);
+    [photo, status, error, items, removed, start, retry, skip, add, update, remove, undo, save]);
   return <Context value={value}>{children}</Context>;
 }

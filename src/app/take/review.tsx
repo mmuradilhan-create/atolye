@@ -3,21 +3,22 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { DraftCard } from '@/components/draft-card';
-import { ToolPhoto } from '@/components/tool-photo';
+import { NumberedPhoto } from '@/components/numbered-photo';
 import { Button, Empty, Loading, Notice, Page, T } from '@/components/ui';
+import type { RawPhoto } from '@/lib/photo';
 import { planItems, type PlannedItem } from '@/lib/plan';
 import { fullName } from '@/lib/tools';
 import { useDraft } from '@/state/draft';
 import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
-import { color, space } from '@/theme';
+import { space } from '@/theme';
 
 /** Tanıma genelde 5 saniye sürer; bu kadar uzarsa elle ekleme önerilir. */
 const SLOW_MS = 10_000;
 
 export default function Review() {
-  const { photoUri } = useDraft();
-  if (!photoUri) {
+  const { photo } = useDraft();
+  if (!photo) {
     return (
       <Page footer={<Button label="Fotoğraf çek" icon="camera"
         onPress={() => router.replace('/take/camera')} />}>
@@ -25,10 +26,10 @@ export default function Review() {
       </Page>
     );
   }
-  return <Items key={photoUri} photoUri={photoUri} />;
+  return <Items key={photo.uri} photo={photo} />;
 }
 
-function Items({ photoUri }: { photoUri: string }) {
+function Items({ photo }: { photo: RawPhoto }) {
   const me = useMe();
   const { types, loading, refresh } = useTools();
   const { status, error, items, removed, retry, skip, add, undo } = useDraft();
@@ -62,9 +63,11 @@ function Items({ photoUri }: { photoUri: string }) {
     bringUp((top?.round ?? 0) + 1);
     if (waiting[0].nameMissing) setEditing(waiting[0].item.key);
   };
-  const picture = <ToolPhoto uri={photoUri} wide label="Çektiğin fotoğraf" />;
+  const marks = planned.flatMap(({ item: { key, box }, selected }) =>
+    (box ? [{ key, box, waiting: !selected }] : [])).map((m, i) => ({ ...m, no: i + 1 }));
+  const picture = <NumberedPhoto photo={photo} marks={marks} />;
   const addButton = (
-    <Button kind={items.length || error?.retry ? 'plain' : 'primary'} icon="plus" label="Alet ekle"
+    <Button kind={error?.retry ? 'plain' : 'primary'} icon="plus" label="Alet ekle"
       style={{ flex: 1 }} onPress={() => setEditing(add())} />
   );
   const retake = (
@@ -117,16 +120,19 @@ function Items({ photoUri }: { photoUri: string }) {
       ) : (
         <>
           {error && items.length === 0 && <Notice text={error.text} />}
+          {items.length > 0 && (
+            <View style={styles.missed}>
+              <T v="small" style={{ flex: 1 }}>
+                {marks.length > 0 ? 'Numarasız alet kaldıysa ekle.' : 'Eksik alet varsa ekle.'}
+              </T>
+              <Button kind="plain" icon="plus" label="Alet ekle" onPress={() => setEditing(add())} />
+            </View>
+          )}
           {shown.map((p) => (
             <DraftCard key={p.item.key} planned={p} types={types} editing={editing === p.item.key}
-              onEdit={(on) => setEditing(on ? p.item.key : null)} />
+              no={marks.find((m) => m.key === p.item.key)?.no} onEdit={(on) => setEditing(on ? p.item.key : null)} />
           ))}
-          {items.length > 0 && (
-            <>
-              <T v="small" tint={color.quiet}>Fotoğrafta olup burada görünmeyen varsa ekle.</T>
-              <View style={styles.pair}>{addButton}{retake}</View>
-            </>
-          )}
+          {items.length > 0 && <View style={styles.pair}>{retake}</View>}
         </>
       )}
       {!!top?.round && picture}
@@ -136,4 +142,5 @@ function Items({ photoUri }: { photoUri: string }) {
 
 const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: space.s },
+  missed: { flexDirection: 'row', alignItems: 'center', gap: space.m },
 });

@@ -9,7 +9,8 @@ import { Icon, T, type IconName } from './ui';
 const ICONS: Record<string, IconName> = {
   Tornavida: 'screwdriver', Anahtar: 'wrench', Pense: 'pliers', 'Çekiç ve keski': 'hammer',
   Kesim: 'saw-blade', Ölçüm: 'ruler', 'Elektrikli alet': 'power-plug',
-  'Uç ve aksesuar': 'screw-lag', 'Yapıştırıcı ve sprey': 'spray', Güvenlik: 'hard-hat',
+  'Uç ve aksesuar': 'screw-lag', 'Yapıştırıcı ve sprey': 'spray', 'Sarf malzeme': 'package-variant',
+  Güvenlik: 'hard-hat',
 };
 
 /** Depodaki fotoğraf (path) veya telefondaki dosya (uri); yoksa kategori simgesi. */

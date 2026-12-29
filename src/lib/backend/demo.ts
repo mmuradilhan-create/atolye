@@ -3,7 +3,7 @@
 import { AppError } from '../errors';
 import { typeKey } from '../tools';
 import type {
-  Detection, EventKind, Invite, Me, Photo, Profile, Role, ToolEvent, ToolUnit,
+  Detection, EventKind, Invite, Me, Photo, Profile, Role, ShoppingItem, ToolEvent, ToolUnit,
 } from '../types';
 import type { Backend, NewWorkshop, ReturnCheck, ReturnInput, TakeInput } from './types';
 
@@ -28,6 +28,8 @@ export class DemoBackend implements Backend {
   /** Son bırakma kontrolünde fotoğrafta yokmuş gibi davranılan alet. */
   private missed: string | null | undefined = null;
   private workshop = 'Deneme Atölyesi';
+  /** Biten malzemeler; yenisi alınırsa aynı kayıt geri gelir. */
+  private finished: { unit: ToolUnit; by: string; at: Date }[] = [];
 
   constructor() {
     const seed = (
@@ -45,6 +47,9 @@ export class DemoBackend implements Backend {
     seed('Kombine anahtar', '17 mm', 'Anahtar', [null]);
     seed('Şerit metre', '5 m', 'Ölçüm', [ME, null], 0.7);
     seed('Avuç taşlama', '115 mm', 'Elektrikli alet', [null]);
+    seed('Koli bandı', null, 'Sarf malzeme', [ME], 4);
+    seed('Torx tornavida', 'T9', 'Tornavida', [null]);
+    seed('Torx tornavida', 'T10', 'Tornavida', [null]);
   }
 
   private addUnit(
@@ -131,7 +136,7 @@ export class DemoBackend implements Backend {
       { ...known('Pense'), sure: true, box: { x: 0.05, y: 0.1, width: 0.4, height: 0.35 } },
       { ...known('Akülü matkap'), sure: true, box: { x: 0.5, y: 0.1, width: 0.45, height: 0.4 } },
       {
-        name: 'Yıldız tornavida', typeId: null, size: null, category: 'Tornavida', sure: false,
+        name: 'Torx tornavida', typeId: null, size: null, category: 'Tornavida', sure: true,
         box: { x: 0.1, y: 0.55, width: 0.8, height: 0.3 },
       },
     ];
@@ -159,7 +164,8 @@ export class DemoBackend implements Backend {
       if (item.kind === 'transfer') {
         u = this.unit(item.toolId);
       } else if (item.kind === 'existing') {
-        u = this.data.find((x) => x.typeId === item.typeId && x.status === 'available');
+        const free = this.data.filter((x) => x.typeId === item.typeId && x.status === 'available');
+        u = free.find((x) => !x.unseen) ?? free[0];
         if (!u) throw new AppError('none_available');
       } else if (item.kind === 'new_unit') {
         const like = this.data.find((x) => x.typeId === item.typeId);
@@ -170,7 +176,9 @@ export class DemoBackend implements Backend {
         const key = typeKey(item.name, item.size);
         const like = this.data.find((x) => typeKey(x.name, x.size) === key);
         const { name, size, category } = like ?? item;
-        u = this.addUnit(
+        const old = this.finished.find(({ unit }) => typeKey(unit.name, unit.size) === key);
+        if (old) await this.settle(old.unit.toolId, true);
+        u = old?.unit ?? this.addUnit(
           { typeId: like?.typeId ?? id('type'), name, size, category }, item.photoPath);
       }
       this.lend(u, ME, dueAt, item.photoPath, photoPath);
@@ -194,8 +202,30 @@ export class DemoBackend implements Backend {
     this.close(this.unit(toolId), status);
     this.note(toolId, status, ME, { note: note || null });
   }
+  async finish(toolId: string) {
+    const u = this.unit(toolId);
+    this.close(u, 'available');
+    this.data = this.data.filter((x) => x !== u);
+    this.finished.unshift({ unit: u, by: this.nameOf(ME), at: new Date() });
+    this.note(toolId, 'removed', ME, { note: 'Bitti' });
+  }
+  async shopping(): Promise<ShoppingItem[]> {
+    return this.finished.map(({ unit: { toolId, name, size, category, photoPath }, by, at }) =>
+      ({ toolId, name, size, category, photoPath, by, at }));
+  }
+  async settle(toolId: string, bought: boolean) {
+    const row = this.finished.find((f) => f.unit.toolId === toolId);
+    if (!row) throw new AppError('type_gone');
+    this.finished = this.finished.filter((f) => f !== row);
+    if (!bought) return;
+    this.data.push(row.unit);
+    this.note(toolId, 'restored', ME);
+  }
+  async photoUsage() { return { used: 0, allowed: 1500 }; }
   async restore(toolId: string) {
-    this.close(this.unit(toolId), 'available');
+    const u = this.unit(toolId);
+    if (u.status === 'out') u.unseen = null;
+    else this.close(u, 'available');
     this.note(toolId, 'restored', ME);
   }
   async remove(toolId: string) {
@@ -222,7 +252,8 @@ export class DemoBackend implements Backend {
   async people() { return this.team.map((p) => ({ ...p })); }
   async invites() { return [...this.pending]; }
   async invite(email: string, fullName: string, role: Role) {
-    this.pending.push({ email, fullName, role, code: 'DENEME23' });
+    this.pending = [...this.pending.filter((i) => i.email !== email),
+      { email, fullName, role, code: 'DENEME23', expired: false }];
     return 'DENEME23';
   }
   async cancelInvite(email: string) {

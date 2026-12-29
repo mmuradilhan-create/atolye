@@ -1,20 +1,24 @@
-import { router, Tabs } from 'expo-router';
-import { useState } from 'react';
+import { router, Tabs, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { HeaderButton, HeaderButtons } from '@/components/header-button';
+import { ShoppingList } from '@/components/shopping-list';
 import { ToolRow } from '@/components/tool-row';
 import { Button, Card, Empty, Icon, Loading, Notice, Page, T } from '@/components/ui';
 import { URGENCY } from '@/components/unit-row';
+import { backend } from '@/lib/backend';
 import { remaining, when } from '@/lib/dates';
 import { fullName } from '@/lib/tools';
-import type { LoanedUnit, ToolUnit } from '@/lib/types';
+import type { LoanedUnit, PhotoUsage, ShoppingItem, ToolUnit } from '@/lib/types';
 import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
 import { color, space } from '@/theme';
 
 /** Gecikeni olan kişinin önce bu kadar aleti görünür, gerisi istenince açılır. Gecikenler hep görünür. */
 const SHOWN = 2;
+/** Otomatik tanıma hakkının bu kadarı kullanılınca haber verilir. */
+const USAGE_WARNING = 0.8;
 
 const isLate = (u: LoanedUnit) => remaining(u.dueAt).urgency === 'late';
 
@@ -33,6 +37,17 @@ export default function Manager() {
   const me = useMe();
   const { units, types, out, loading, error, refresh } = useTools();
   const [refreshing, setRefreshing] = useState(false);
+  const [shopping, setShopping] = useState<ShoppingItem[]>([]);
+  const [usage, setUsage] = useState<PhotoUsage | null>(null);
+  const reload = useCallback(async () => {
+    // Okunamazsa eski hali kalır; sebebini alet listesinin hatası zaten söylüyor.
+    await Promise.all([
+      refresh(),
+      backend.shopping().then(setShopping, () => undefined),
+      backend.photoUsage().then(setUsage, () => undefined),
+    ]);
+  }, [refresh]);
+  useFocusEffect(useCallback(() => { void reload(); }, [reload]));
   const problems = [
     ...units.filter((u) => u.status === 'lost'), ...units.filter((u) => u.status === 'broken'),
   ];
@@ -60,7 +75,7 @@ export default function Manager() {
       }} />
       <Page refreshing={refreshing} onRefresh={async () => {
         setRefreshing(true);
-        await refresh();
+        await reload();
         setRefreshing(false);
       }}>
         {error && <Notice tone="error" text={error} action="Tekrar dene" onAction={refresh} />}
@@ -74,6 +89,10 @@ export default function Manager() {
           </>
         )}
         {units.length > 0 && <Status units={units} out={out} />}
+        {usage && usage.used >= usage.allowed * USAGE_WARNING && (
+          <Notice text={`Son 30 günde ${usage.allowed} otomatik tanıma hakkının ${usage.used} tanesi kullanıldı. ${
+            usage.used >= usage.allowed ? 'Hak doldu:' : 'Dolarsa'} aletler elle eklenir, bırakma fotoğrafı kontrol edilmez.`} />
+        )}
 
         {unseen.length > 0 && (
           <>
@@ -86,6 +105,8 @@ export default function Manager() {
             </Card>
           </>
         )}
+
+        {shopping.length > 0 && <ShoppingList items={shopping} onChange={reload} />}
 
         {out.length > 0 && <T v="heading" style={styles.heading}>Kimde ne var</T>}
         {latePeople.map((list) => (

@@ -5,6 +5,9 @@ import { env, json } from "./http.ts";
 
 export class NoAnswer extends Error {}
 
+/** Yeniden deneme dahil. Telefon 45 saniye bekler; sonrasında gelen cevap boşa masraftır. */
+const TOTAL_MS = 42_000;
+
 /** Alet adını kişiler yazar; satır kırıp listeye sahte satır ekleyemesin. */
 export const oneLine = (text: string) => text.replace(/\s+/g, " ");
 
@@ -55,10 +58,11 @@ export async function ask<T>(
     const client = new Anthropic({
       apiKey: env("ANTHROPIC_API_KEY"),
       baseURL: Deno.env.get("ANTHROPIC_BASE_URL") || undefined,
-      timeout: 60_000,
       maxRetries: 1,
     });
-    const message = await client.messages.create(request(env("RECOGNITION_MODEL")));
+    const message = await client.messages.create(request(env("RECOGNITION_MODEL")), {
+      signal: AbortSignal.timeout(TOTAL_MS),
+    });
     const usage = {
       input_tokens: message.usage.input_tokens,
       output_tokens: message.usage.output_tokens,

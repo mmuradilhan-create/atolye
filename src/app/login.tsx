@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 import { Button, Field, Notice, Page, T } from '@/components/ui';
 import { backend } from '@/lib/backend';
 import { AppError, toAppError } from '@/lib/errors';
+import { readInvite } from '@/lib/invite';
 import { color, radius, space } from '@/theme';
 
 type Mode = 'login' | 'join' | 'open';
@@ -88,8 +89,13 @@ export default function Login() {
         <Field label="E-posta" value={email} onChangeText={setEmail} keyboardType="email-address"
           autoCapitalize="none" autoCorrect={false} autoComplete="email" />
         {mode === 'join' && (
-          <Field label="Davet kodu" value={code} onChangeText={setCode} autoCapitalize="characters"
-            autoCorrect={false} maxLength={12} />
+          <Field label="Davet kodu" value={code} autoCapitalize="characters" autoCorrect={false}
+            hint="Gelen mesajın tamamını da yapıştırabilirsin."
+            onChangeText={(text) => {
+              const invite = readInvite(text);
+              setCode(invite.code || text);
+              if (invite.email) setEmail(invite.email);
+            }} />
         )}
         <Field label="Şifre" value={password} onChangeText={setPassword} secureTextEntry
           autoCapitalize="none" autoComplete={mode === 'login' ? 'current-password' : 'new-password'}

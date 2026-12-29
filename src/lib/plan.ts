@@ -1,7 +1,7 @@
 // Fotoğraftan gelen her alet için "hangi kayıt?" sorusunu çözer.
 // Aynı aletten birden fazla olabildiği için cevap her zaman tek değildir.
-import { foldText, matchType } from './tools.ts';
-import type { TakeItem, ToolType, ToolUnit } from './types';
+import { foldText, fullName, matchType, searchTypes } from './tools.ts';
+import type { Box, TakeItem, ToolType, ToolUnit } from './types';
 
 export type Choice =
   | { kind: 'existing' }
@@ -15,8 +15,11 @@ export type DraftItem = {
   size: string | null;
   category: string;
   typeId: string | null;
+  /** false: hangi alet olduğunu kişi söylemeden devam edilemez. */
   sure: boolean;
   cropUri: string | null;
+  /** Fotoğraftaki yeri; elle eklenende veya yeri anlaşılmayanda null. */
+  box: Box | null;
   /** Kullanıcının açıkça seçtiği; null ise uygulama önerir. */
   choice: Choice | null;
 };
@@ -66,6 +69,29 @@ export function findType(
   return matchType(name, size, types) ?? types.find((t) => looseKey(t.name, t.size) === key);
 }
 
+export type Guess = { name: string; size: string | null };
+const GUESSES = 5;
+
+/** Aynı adla kayıtlı, ölçüsü yazılı aletler var ama bunun ölçüsü okunamadı. */
+export function sizeMissing(item: Guess & { typeId: string | null }, types: ToolType[]): boolean {
+  return !item.typeId && !item.size
+    && types.some((t) => t.size && foldText(t.name) === foldText(item.name));
+}
+
+/** Emin olunmayan aletin tek dokunuşla verilecek cevapları: önce tahminin kendisi, sonra benzerleri. */
+export function guesses(item: DraftItem, types: ToolType[]): Guess[] {
+  const like = searchTypes(item.name, types).filter((t) => t.typeId !== item.typeId);
+  return [...(sizeMissing(item, types) ? [] : [item]), ...like].slice(0, GUESSES)
+    .map(({ name, size }) => ({ name, size }));
+}
+
+/** Hepsi aynı aletin ölçüleriyse yalnızca ölçü yazar: "T9", "T10". */
+export function guessLabels(list: Guess[]): string[] {
+  const onlySize = list.length > 1
+    && list.every((g) => g.size && foldText(g.name) === foldText(list[0].name));
+  return list.map((g) => (onlySize ? g.size! : fullName(g)));
+}
+
 export function sameChoice(a: Choice | null, b: Choice | null): boolean {
   if (!a || !b || a.kind !== b.kind) return false;
   return a.kind !== 'transfer' || a.toolId === (b as { toolId: string }).toolId;
@@ -78,10 +104,11 @@ export function planItems(items: DraftItem[], types: ToolType[], myId: string): 
   return items.map((item) => {
     const type = types.find((t) => t.typeId === item.typeId);
     const nameMissing = item.name.trim().length < 2;
-    if (!type) {
+    if (!type || !item.sure) {
       const choice: Choice = { kind: 'new_type' };
       return {
-        item, options: [{ choice, unit: null }], selected: nameMissing ? null : choice,
+        item, options: [{ choice, unit: null }],
+        selected: nameMissing || !item.sure ? null : choice,
         available: 0, mine: 0, nameMissing,
       };
     }

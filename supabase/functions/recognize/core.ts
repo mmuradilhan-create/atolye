@@ -58,7 +58,8 @@ keski, uzun ve ince tutan ağız kargaburun, geniş ve düz tutan ağız pensedi
 - Etikette yazan kişi adını hiçbir alana yazma.
 - category: "Anahtar" her tür somun ve alyan anahtarı ile lokma ve cırcır; "Pense" kargaburun, \
 yan keski ve kerpeten dahil; "Kesim" testere, makas, maket bıçağı, eğe; motorlu veya pilli alet \
-her zaman "Elektrikli alet"; matkap ucu, bits, disk, kablo "Uç ve aksesuar".
+her zaman "Elektrikli alet"; matkap ucu, bits, kablo "Uç ve aksesuar"; bant, zımpara, kesme diski, \
+kablo bağı, pil gibi kullanıldıkça biten malzeme "Sarf malzeme".
 - size: yalnızca aletin üzerinde okunuyorsa veya kesin belliyse ("13 mm", "5 m"). Tahmin etme, \
 emin değilsen null.
 
@@ -101,6 +102,14 @@ export function buildRequest(
   };
 }
 
+/** Ölçülerin rakamları tutmuyor mu? Biri kısa yazılmış olabilir: "T9" ile "T9 x 60" aynıdır. */
+function differentSize(a: string | null, b: string | null): boolean {
+  const numbers = (text: string | null) =>
+    (text ?? "").replace(/(\d),(?=\d)/g, "$1.").match(/\d+(?:[./]\d+)*/g) ?? [];
+  const [x, y] = [numbers(a), numbers(b)];
+  return x.slice(0, y.length).some((n, i) => n !== y[i]);
+}
+
 /** Cevabı doğrular ve kutuları 0-1 oranına çevirir. */
 export function readAnswer(
   message: Pick<Anthropic.Message, "stop_reason" | "content">,
@@ -111,12 +120,18 @@ export function readAnswer(
     const match = t.list_no === null ? undefined : catalog[t.list_no - 1];
     const name = (match?.name ?? t.name).trim().slice(0, 80);
     if (name.length < 2) return [];
+    const size = t.size?.trim().slice(0, 40) || null;
+    // Listeden T9 satırını seçmiş ama fotoğrafta T10 okumuş: hangisi olduğunu kişi söyler.
+    const conflict = !!match && differentSize(size, match.size);
+    const type = conflict
+      ? catalog.find((c) => c.name === match.name && c.size && !differentSize(size, c.size))
+      : match;
     return [{
       name,
-      size: match ? match.size : t.size?.trim().slice(0, 40) || null,
-      category: match?.category ?? t.category,
-      typeId: match?.id ?? null,
-      sure: t.sure,
+      size: type ? type.size : size,
+      category: (type ?? match ?? t).category,
+      typeId: type?.id ?? null,
+      sure: t.sure && !conflict,
       // Kutu bozuksa aleti atma; tüm fotoğrafı kullan, kullanıcı yine de görsün.
       box: toBox(t, photo) ?? { x: 0, y: 0, width: 1, height: 1 },
     }];

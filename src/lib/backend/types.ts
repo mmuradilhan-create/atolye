@@ -1,5 +1,6 @@
 import type {
-  Checked, Detection, Invite, Me, Photo, Profile, Role, TakeItem, ToolEvent, ToolUnit,
+  Checked, Detection, Invite, Me, Photo, PhotoUsage, Profile, Role, ShoppingItem, TakeItem, ToolEvent,
+  ToolUnit,
 } from '../types';
 
 export type Recognition = { recognitionId: string | null; tools: Detection[] };
@@ -58,6 +59,13 @@ export interface Backend {
   giveBack(input: ReturnInput): Promise<void>;
   extend(loanId: string, dueAt: Date): Promise<void>;
   report(toolId: string, status: 'lost' | 'broken', note: string): Promise<void>;
+  /** Malzeme bitti: listeden kalkar, Alınacaklar'a yazılır. */
+  finish(toolId: string): Promise<void>;
+
+  shopping(): Promise<ShoppingItem[]>;
+  /** bought: yenisi alındı, malzeme yeniden atölyede. Değilse alınmayacak, listeden çıkar. */
+  settle(toolId: string, bought: boolean): Promise<void>;
+  photoUsage(): Promise<PhotoUsage>;
 
   restore(toolId: string): Promise<void>;
   remove(toolId: string): Promise<void>;

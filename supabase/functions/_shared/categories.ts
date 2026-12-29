@@ -10,6 +10,10 @@ export const CATEGORIES = [
   "Elektrikli alet",
   "Uç ve aksesuar",
   "Yapıştırıcı ve sprey",
+  "Sarf malzeme",
   "Güvenlik",
   "Diğer",
 ] as const;
+
+/** Kullanıldıkça bitenler: aletin ekranında "Bitti" düğmesi yalnızca bunlarda çıkar. */
+export const CONSUMABLE: readonly string[] = ["Yapıştırıcı ve sprey", "Sarf malzeme"];

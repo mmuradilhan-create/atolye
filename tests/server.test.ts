@@ -163,6 +163,9 @@ test('davet kodu 14 gün geçerlidir, yenilenince yeniden kullanılır', async (
     email: p_email, password: 'sifre123', options: { data: { invite_code: old } },
   });
   assert.ok(error);
+  // Süresi dolan davet sorumluda görünmeye devam eder ki yenilesin.
+  const { data: seen } = await boss.db.from('invites').select('code').eq('email', p_email);
+  assert.deepEqual(seen, [{ code: old }]);
   await join(p_email, (await invite()).data);
 });
 
@@ -179,15 +182,15 @@ test('her tablo atölyeye göre süzülür, çağrılabilen işlevler bellidir',
       and has_function_privilege('${role}', oid, 'execute')`);
   assert.equal(callable('anon'), 'workshop_signup_open');
   assert.equal(callable('authenticated'), [
-    'cancel_invite', 'create_invite', 'extend_loan', 'is_admin', 'is_manager', 'is_member',
+    'cancel_invite', 'create_invite', 'extend_loan', 'finish_tool', 'is_admin', 'is_manager', 'is_member',
     'merge_tool_types', 'my_workshop', 'remove_tool', 'rename_workshop', 'report_tool', 'restore_tool',
-    'return_tools', 'set_member', 'take_tools', 'update_tool_type', 'workshop_signup_open',
+    'return_tools', 'set_member', 'settle_finished', 'take_tools', 'update_tool_type', 'workshop_signup_open',
   ].join(' '));
 });
 
 test('giriş yapmayan hiçbir şey göremez', async () => {
   const db = anon();
-  for (const table of ['profiles', 'tool_overview', 'loans', 'invites', 'recognitions']) {
+  for (const table of ['profiles', 'tool_overview', 'shopping_list', 'loans', 'invites', 'recognitions']) {
     const { data, error } = await db.from(table).select('*');
     assert.ok(error, table);
     assert.equal(data, null);
@@ -520,6 +523,103 @@ test('bırakma kontrolü: görünmeyen alet söylenir, yine de bırakılırsa ge
   assert.equal((await ali.db.rpc('report_tool', { p_tool_id: (await units(ali, yok))[0].tool_id,
     p_status: 'lost', p_note: null })).error, null);
   assert.deepEqual(await unseen(yok), none);
+});
+
+test('eksik parça uyarısı sorumlu kapatana kadar durur, yarım takım en son verilir', async () => {
+  const n = name('Bits seti');
+  await take(ali, [1, 2].map(() => ({ kind: 'new_type', name: n, category: 'Anahtar' })));
+  const all = () => units(boss, n);
+  const type_id = (await all())[0].type_id;
+  const body = { base64: JPEG.toString('base64'), width: 1000, height: 600 };
+  const back = async (missing: (string | null)[]) => {
+    const loanIds = (await all()).filter((u) => u.loan_id).map((u) => u.loan_id);
+    reply = answer(missing.map((m, i) => (
+      { no: i + 1, seen: 'yes', missing: m, box: { x1: 1, y1: 1, x2: 90, y2: 90 } })));
+    const { data } = await ali.db.functions.invoke('check-return', { body: { ...body, loanIds } });
+    assert.equal((await ali.db.rpc('return_tools', { p_loan_ids: data.tools.map((t: any) => t.loan_id),
+      p_photo_path: await photo(ali), p_check_id: data.checkId })).error, null);
+  };
+  await back(['PH2 ucu', null]);
+  const half = (await all()).find((u) => u.unseen_note)!;
+  assert.equal(half.unseen_note, 'Takımda eksik: PH2 ucu');
+  const get = async () => (await all()).find((u) => u.tool_id === half.tool_id)!;
+
+  // Önce tam olan verilir; yalnızca yarım takım kaldıysa o verilir ve uyarısı dışarıdayken de durur.
+  await take(ali, [{ kind: 'existing', type_id }]);
+  assert.equal((await get()).status, 'available');
+  await take(ali, [{ kind: 'existing', type_id }]);
+  assert.deepEqual([(await get()).status, (await get()).unseen_note], ['out', 'Takımda eksik: PH2 ucu']);
+  await back([null, null]);
+  assert.equal((await get()).unseen_note, 'Takımda eksik: PH2 ucu', 'temiz bırakma uyarıyı kapatmaz');
+
+  await take(ali, [{ kind: 'existing', type_id }, { kind: 'existing', type_id }]);
+  assert.equal((await boss.db.rpc('restore_tool', { p_tool_id: half.tool_id })).error, null);
+  assert.deepEqual([(await get()).status, (await get()).holder_name, (await get()).unseen_note],
+    ['out', 'ali', null], 'uyarı kapanınca alet alanın üstünden düşmez');
+});
+
+test('biten malzeme listeden kalkar, Alınacaklar listesine yazılır, yenisi aynı kayda döner', async () => {
+  const n = name('Koli bandı');
+  await take(ali, [{ kind: 'new_type', name: n, category: 'Sarf malzeme' }]);
+  const [u] = await units(ali, n);
+  const finish = async (who: User) =>
+    (await who.db.rpc('finish_tool', { p_tool_id: u.tool_id })).error?.message;
+  const settle = async (who: User, p_bought: boolean) =>
+    (await who.db.rpc('settle_finished', { p_tool_id: u.tool_id, p_bought })).error?.message;
+  const list = async () => (await boss.db.from('shopping_list').select('*').eq('name', n)).data!;
+
+  assert.equal(await finish(veli), 'not_yours');
+  assert.equal(await finish(ali), undefined);
+  assert.equal(await finish(ali), 'type_gone', 'ikinci kez bitmez');
+  assert.deepEqual(await units(boss, n), []);
+  assert.deepEqual((await list()).map((r) => [r.tool_id, r.finished_by]), [[u.tool_id, 'ali']]);
+  assert.equal(sql(`select end_reason from public.loans where tool_id = '${u.tool_id}'`), 'finished');
+
+  assert.equal(await settle(ali, true), 'not_manager');
+  assert.equal(await settle(boss, true), undefined);
+  assert.equal(await settle(boss, true), 'type_gone');
+  assert.deepEqual(await list(), []);
+  assert.deepEqual((await units(ali, n)).map((x) => [x.tool_id, x.status]), [[u.tool_id, 'available']]);
+
+  // "Alındı" denmeden fotoğraflanan yenisi de aynı kayda döner; tanıma onu listede bulur.
+  assert.equal(await finish(veli), undefined, 'atölyede duran malzemeye herkes bitti diyebilir');
+  reply = answer([]);
+  await ali.db.functions.invoke('recognize',
+    { body: { base64: JPEG.toString('base64'), width: 1000, height: 600 } });
+  assert.ok(JSON.stringify(lastRequest).includes(n));
+  assert.equal((await take(ali, [{ kind: 'new_type', name: n, category: 'Diğer' }])).error, null);
+  assert.deepEqual((await units(ali, n)).map((x) => [x.tool_id, x.status, x.category]),
+    [[u.tool_id, 'out', 'Sarf malzeme']]);
+  assert.deepEqual(await list(), []);
+
+  // Alınmayacak olan listeden düşer ve geri gelmez.
+  assert.equal(await finish(boss), undefined, 'sorumlu başkasının üstündekine de bitti diyebilir');
+  assert.equal(await settle(boss, false), undefined);
+  assert.deepEqual([await list(), await units(boss, n)], [[], []]);
+  const { data: log } = await boss.db.from('tool_events').select('kind, note').eq('tool_id', u.tool_id).order('id');
+  assert.deepEqual(log!.map((e) => e.kind + (e.note ? `:${e.note}` : '')), [
+    'added', 'taken', 'removed:Bitti', 'restored', 'removed:Bitti', 'restored', 'taken', 'removed:Bitti',
+    'removed',
+  ]);
+});
+
+test('tanıma: listedeki ölçü okunandan farklıysa emin olunmaz', async () => {
+  const n = name('Torx');
+  await take(ali, ['T9', 'T10', '1/2'].map((size) => ({ kind: 'new_type', name: n, size, category: 'Anahtar' })));
+  const { data: types } = await ali.db.from('tool_types').select('id, name, size, tools(status, finished_at)').order('name');
+  const listed = types!.filter((t) => t.tools.some((x: any) => x.status !== 'removed' || x.finished_at));
+  const row = (size: string) => listed.findIndex((t) => t.name === n && t.size === size) + 1;
+  const id = (size: string) => listed[row(size) - 1].id;
+  const base = { name: 'Torx', category: 'Anahtar', sure: true, x1: 1, y1: 1, x2: 90, y2: 90 };
+  reply = answer([
+    { ...base, list_no: row('T9'), size: 'T10' }, { ...base, list_no: row('T9'), size: 'T25' },
+    { ...base, list_no: row('T9'), size: 'T9 x 60' }, { ...base, list_no: row('T9'), size: null },
+  ]);
+  const { data } = await ali.db.functions.invoke('recognize',
+    { body: { base64: JPEG.toString('base64'), width: 1000, height: 600 } });
+  assert.deepEqual(data.tools.map((t: any) => [t.name, t.size, t.typeId, t.sure]), [
+    [n, 'T10', id('T10'), false], [n, 'T25', null, false], [n, 'T9', id('T9'), true], [n, 'T9', id('T9'), true],
+  ]);
 });
 
 test('tanıma sınırı aynı anda gelen isteklerle aşılamaz', async () => {
