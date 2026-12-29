@@ -1082,3 +1082,20 @@ test('kullanıcı yalnızca biten malzemeye Bitti diyebilir', async () => {
   assert.equal((await boss.db.rpc('finish_tool', { p_tool_id: u.tool_id })).error, null);
 });
 
+test('liste dolunca kaldırılan alet yer açar, listedeki ada bir tane daha eklenir', async () => {
+  const usta = await openWorkshop(`dolu-${run}@example.com`, `Dolu ${run}`);
+  sql(`with ws as (select workshop_id as id from public.profiles where id = '${usta.id}'),
+    ty as (insert into public.tool_types (workshop_id, name) select id, 'Alet ' || i from ws, generate_series(1, 1000) i
+           returning id, workshop_id)
+    insert into public.tools (workshop_id, type_id, unit_no) select workshop_id, id, 1 from ty`);
+  const add = async (n: string) =>
+    (await take(usta, [{ kind: 'new_type', name: n, category: 'Diğer' }])).error?.message;
+  assert.equal(await add('Yeni gelen'), 'list_full');
+  assert.equal(await add('alet 7'), undefined);
+  assert.equal((await units(usta, 'Alet 7')).length, 2);
+  const [eski] = await units(usta, 'Alet 9');
+  assert.equal((await usta.db.rpc('remove_tool', { p_tool_id: eski.tool_id })).error, null);
+  assert.equal(await add('Yeni gelen'), undefined);
+  assert.equal(await add('Alet 9'), 'list_full');
+});
+
