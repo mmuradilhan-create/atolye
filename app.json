@@ -41,7 +41,7 @@
         "imageWidth": 160
       }],
       ["expo-camera", {
-        "cameraPermission": "Aldığın ve bıraktığın aletlerin fotoğrafını çekmek için kamera gerekiyor.",
+        "cameraPermission": "Atölye, aldığın ve bıraktığın aletlerin fotoğrafını çekip kimde olduğunu kaydetmek ve giriş karekodunu okutmak için kamerayı kullanır.",
         "recordAudioAndroid": false,
         "microphonePermission": false
       }],
