@@ -18,8 +18,6 @@ import { useMe } from '@/state/session';
 import { useTools } from '@/state/tools';
 import { color, space } from '@/theme';
 
-/** Gecikeni olan kişinin önce bu kadar aleti görünür, gerisi istenince açılır. Gecikenler hep görünür. */
-const SHOWN = 2;
 /** Gecikeni olmayanların önce bu kadarı görünür; kayıplar ve alınacaklar çok aşağıda kalmasın. */
 const PEOPLE_SHOWN = 5;
 /** Özet satırındaki dönem; Özet ekranı da bununla açılır. */
@@ -307,7 +305,7 @@ function Loan({ unit: u, title }: { unit: LoanedUnit; title: string }) {
   );
 }
 
-/** Gecikeni olan kişi: aletleri açık durur, hatırlatma hazır mesajla gider. */
+/** Gecikeni olan kişi: yalnızca geciken aletleri açık durur, hatırlatma hazır mesajla gider. */
 function LatePerson({ list, nameOf }: PersonProps) {
   const { self, name } = usePersonName(list[0]);
   const { holderName } = list[0];
@@ -316,10 +314,7 @@ function LatePerson({ list, nameOf }: PersonProps) {
   // yoksa kelime ortadan bölünür. flexBasis yetmez: iPhone satırı bölmek yerine adı sıkıştırır.
   const nameWidth = 120 * Math.min(Math.max(useWindowDimensions().fontScale, 1), 1.8);
   const late = list.filter(isLate);
-  const limit = Math.max(SHOWN, late.length);
-  // Tek alet kalıyorsa düğme de aynı yeri kaplar; aletin kendisi görünsün.
-  const shown = expanded || list.length <= limit + 1 ? list : list.slice(0, limit);
-  const hidden = list.length - shown.length;
+  const others = list.length - late.length;
   const remind = () => Share.share({
     message: [
       `Merhaba ${holderName}, ${late.length > 1 ? 'şu aletlerin' : 'şu aletin'} dönüş zamanı geçti:`,
@@ -340,9 +335,9 @@ function LatePerson({ list, nameOf }: PersonProps) {
         </View>
         {!self && <Button kind="plain" icon="share-variant" label="Hatırlat" onPress={remind} />}
       </View>
-      {shown.map((u) => <Loan key={u.toolId} unit={u} title={nameOf(u)} />)}
-      {(hidden > 0 || expanded) && (
-        <MoreButton expanded={expanded} label={`${hidden} alet`} onPress={() => setExpanded(!expanded)} />
+      {(expanded ? list : late).map((u) => <Loan key={u.toolId} unit={u} title={nameOf(u)} />)}
+      {others > 0 && (
+        <MoreButton expanded={expanded} label={`${others} alet`} onPress={() => setExpanded(!expanded)} />
       )}
     </Card>
   );
