@@ -4,6 +4,7 @@ import {
 } from 'react';
 
 import { backend } from '@/lib/backend';
+import { dueError } from '@/lib/due-error';
 import { AppError, toAppError } from '@/lib/errors';
 import { keepFull } from '@/lib/full-photos';
 import { cropPhotos, normalizePhoto, type RawPhoto } from '@/lib/photo';
@@ -218,7 +219,7 @@ export function DraftProvider({ children }: { children: ReactNode }) {
     try {
       await saveOnce(current, asked, () => send(current, planned, dueAt));
     } catch (e) {
-      const error = toAppError(e);
+      const error = dueError(e, dueAt);
       if (error.code !== 'offline') setItems((list) => list.map((i) => ({ ...i, sent: null })));
       throw error;
     }

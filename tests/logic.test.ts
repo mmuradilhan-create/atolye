@@ -93,6 +93,7 @@ registerHooks({
 const { allowExactReminders, clearReminders, syncReminders } = await import('../src/lib/reminders.ts');
 const { refresher } = await import('../src/state/tools.tsx');
 const { saveOnce } = await import('../src/state/draft.tsx');
+const { dueError } = await import('../src/lib/due-error.ts');
 const { keepFull, sendFullPhotos } = await import('../src/lib/full-photos.ts');
 
 let n = 0;
@@ -269,6 +270,13 @@ test('kayıt sürerken ikinci basış ikinci kayıt açmaz, değişen liste kayd
   assert.equal(answers.length, 3);
   answers[2](true);
   await next;
+});
+
+test('telefonun saati yanlışsa bunu söyler', () => {
+  const refused = { message: 'due_invalid' };
+  assert.equal(dueError(refused, new Date(Date.now() + HOUR)).code, 'clock_wrong');
+  assert.equal(dueError(refused, new Date(Date.now() - HOUR)).code, 'due_invalid'); // Ekran açık beklemiş.
+  assert.equal(dueError({ message: 'loan_gone' }, new Date(Date.now() + HOUR)).code, 'loan_gone');
 });
 
 test('geçersiz kalan seçim unutulur', () => {

@@ -14,6 +14,7 @@ const MESSAGES = {
   photo_missing: 'Fotoğraf yüklenemedi. Tekrar dene.',
   photo_invalid: 'Fotoğraf okunamadı. Yeniden çek.',
   due_invalid: 'Geri getirme zamanı ileri bir tarih olmalı, en fazla 1 yıl.',
+  clock_wrong: 'Telefonunun saati veya tarihi yanlış görünüyor. Telefonun ayarlarından düzelt, sonra tekrar dene.',
   items_invalid: 'En az bir alet seçmelisin.',
   name_invalid: 'Ad 2 ile 80 karakter arasında olmalı.',
   already_saved: 'Bu alış zaten kaydedildi. Üstündekilere bak, eksik varsa yeniden Al düğmesine bas.',
