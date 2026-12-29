@@ -1111,3 +1111,23 @@ test('özet: kaldırılan tanenin alınışı, duran taneyi kullanılıyor göst
   assert.deepEqual(data.idle.map((i: any) => i.name), ['Mengene']);
 });
 
+test('yanlış kod denemesi sınırlıdır, doğru kod sayılmaz ve başka yeri etkilemez', async () => {
+  const from = async (ip: string, code: string) => {
+    const r = await fetch(`http://127.0.0.1:${PORTS.enter}/`, {
+      method: 'POST', headers: { 'x-forwarded-for': ip }, body: JSON.stringify({ code, look: true }),
+    });
+    return (await r.json()).error ?? 'ok';
+  };
+  const { data: code } = await boss.db.rpc('create_invite', { p_email: null, p_full_name: 'Deneyen', p_role: 'member' });
+  for (let i = 0; i < 5; i++) assert.equal(await from('203.0.113.7', code), 'ok');
+  // Başa yazılan sahte adres sayımı değiştirmez.
+  const tries = await Promise.all(Array.from({ length: 80 }, (_, i) => from(`10.0.0.${i}, 203.0.113.7`, 'YANLIS22')));
+  assert.equal(tries.filter((e) => e === 'code_invalid').length, 60);
+  assert.equal(tries.filter((e) => e === 'too_many_tries').length, 20);
+  assert.equal(await from('203.0.113.7', code), 'too_many_tries');
+  assert.equal(await from('203.0.113.8', code), 'ok');
+  assert.equal(sql(`select count(*) from public.code_tries where source like '%203.0%'`), '0');
+  sql(`update public.code_tries set since = now() - interval '61 minutes'`);
+  assert.equal(await from('203.0.113.7', code), 'ok');
+});
+

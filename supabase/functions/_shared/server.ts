@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { env } from "./http.ts";
 
 /** Yeni projelerde gizli anahtar SUPABASE_SECRET_KEYS içinde JSON olarak gelir. */
-function serverKey(): string {
+export function serverKey(): string {
   const keys = Deno.env.get("SUPABASE_SECRET_KEYS");
   if (keys) {
     const key = JSON.parse(keys).default;
