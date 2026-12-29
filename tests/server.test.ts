@@ -25,6 +25,7 @@ const run = Date.now().toString(36);
 // Fonksiyonlar konteynerde değil, doğrudan Deno ile çalışır; çağrılar oraya yönlendirilir.
 const PORTS: Record<string, number> = {
   recognize: 8801, 'reset-password': 8802, 'check-return': 8803, enter: 8804,
+  'delete-account': 8805, 'take-over': 8806, 'empty-trash': 8807,
 };
 const route: typeof fetch = (input, init) => {
   const name = String(input).split('/functions/v1/')[1];
@@ -319,8 +320,8 @@ test('her tablo atölyeye göre süzülür, çağrılabilen işlevler bellidir',
   assert.equal(callable('anon'), 'workshop_signup_open');
   assert.equal(callable('authenticated'), [
     'cancel_invite', 'create_invite', 'create_login_code', 'extend_loan', 'finish_tool', 'is_admin', 'is_manager', 'is_member',
-    'merge_tool_types', 'my_workshop', 'remove_tool', 'rename_workshop', 'report_tool', 'restore_tool',
-    'return_tools', 'set_member', 'settle_finished', 'take_tools', 'update_tool_type', 'workshop_signup_open',
+    'merge_tool_types', 'my_workshop', 'offer_workshop', 'remove_tool', 'rename_workshop', 'report_tool', 'restore_tool',
+    'return_tools', 'schedule_workshop_deletion', 'set_member', 'settle_finished', 'take_tools', 'update_tool_type', 'workshop_signup_open',
     'workshop_summary',
   ].join(' '));
 });
@@ -1239,4 +1240,197 @@ test('adları şişirilmiş liste isteği sınırsız büyütmez', async () => {
   assert.match(data.tools[0].name, /^0001 uzun ad/);
   const sent = lastRequest.messages[0].content[1].text.length;
   assert.ok(sent > 50_000 && sent < 62_000, String(sent));
+/** Fonksiyonu çağırır; olmazsa hatanın adını döndürür. */
+async function callFn(u: User, fn: string, body: object = {}): Promise<string | undefined> {
+  const { error } = await u.db.functions.invoke(fn, { body });
+  return error ? (await error.context.json()).error : undefined;
+}
+const invited = async (by: User, p_full_name: string, p_role = 'member') =>
+  (await enter((await by.db.rpc('create_invite', { p_email: null, p_full_name, p_role })).data)) as User;
+const hasLogin = (u: User) => sql(`select count(*) from auth.users where id = '${u.id}'`) === '1';
+const files = (u: User) => sql(`select coalesce(string_agg(name, ' ' order by name), '') from storage.objects
+  where name like '${u.id}/%'`).split(' ').filter(Boolean);
+/** Metnin geçtiği tablolar. */
+const traces = (text: string) => sql(`select string_agg(relname, ' ') from pg_class
+  where relnamespace = 'public'::regnamespace and relkind = 'r' and (xpath('/row/n/text()', query_to_xml(format(
+    'select count(*) as n from public.%I t where t::text ilike %L', relname, '%${text}%'), false, true, '')))[1]::text <> '0'`);
+
+test('hesabını silen kişinin girişi, adı ve gereksiz fotoğrafları silinir, alet kaydı kalır', async () => {
+  const ad = `Giden Usta ${run}`;
+  const usta = await invited(boss, ad);
+  const [ilk, kesik, ilkDonus, son, sonDonus, devir, disarida] =
+    await Promise.all(Array.from({ length: 7 }, () => photo(usta)));
+  await usta.db.storage.from('photos').upload(ilk.replace('.jpg', '-tam.jpg'), JPEG, { contentType: 'image/jpeg' });
+  await usta.db.storage.from('photos').upload(sonDonus.replace('.jpg', '-tam.jpg'), JPEG, { contentType: 'image/jpeg' });
+  const get = async (p_photo_path: string, item: object) => assert.equal((await usta.db.rpc('take_tools',
+    { p_photo_path, p_due_at: soon(), p_items: [item] })).error, null);
+  const back = async (by: User, tool: string, p_photo_path: string) => assert.equal((await by.db.rpc('return_tools',
+    { p_loan_ids: [(await units(boss, tool))[0].loan_id], p_photo_path })).error, null);
+  const [kalan, devredilen, ustunde] = [name('Kalan'), name('Devredilen'), name('Üstünde')];
+  await get(ilk, { kind: 'new_type', name: kalan, category: 'Pense', photo_path: kesik });
+  await back(usta, kalan, ilkDonus);
+  const type_id = (await units(boss, kalan))[0].type_id;
+  await get(son, { kind: 'existing', type_id });
+  // Kontrolsüz bırakma "görüldü" sayılmaz; son alış da kalır.
+  await back(usta, kalan, sonDonus);
+  await get(devir, { kind: 'new_type', name: devredilen, category: 'Pense' });
+  await take(ali, [{ kind: 'transfer', tool_id: (await units(boss, devredilen))[0].tool_id }]);
+  await get(disarida, { kind: 'new_type', name: ustunde, category: 'Pense' });
+  const davet = (await boss.db.rpc('create_invite', { p_email: null, p_full_name: 'Bekler', p_role: 'member' })).data;
+  assert.deepEqual(traces(ad).split(' ').sort(), ['invites', 'profiles', 'tool_events']);
+
+  assert.throws(() => sql(`delete from auth.users where id = '${usta.id}'`), /delete_person/);
+  assert.equal(await callFn({ db: anon(), id: '', email: '' }, 'delete-account'), 'not_member');
+  assert.equal(await callFn(usta, 'delete-account'), undefined);
+  assert.equal(hasLogin(usta), false);
+  assert.ok((await usta.db.auth.refreshSession()).error);
+  assert.deepEqual((await usta.db.from('tool_overview').select('*')).data, []);
+  // Aleti geri alınana kadar kimde olduğu görünür. Kalan dosyalar: aletin fotoğrafı, son görüldüğü
+  // alış ve ondan sonraki bırakış.
+  assert.equal((await units(boss, ustunde))[0].holder_name, `${ad} (ayrıldı)`);
+  const kept = [kesik, son, sonDonus, sonDonus.replace('.jpg', '-tam.jpg'), disarida].sort();
+  assert.deepEqual(files(usta), kept);
+  await back(boss, ustunde, await photo(boss));
+  sql('select public.finish_deletions()');
+  assert.equal(await callFn(boss, 'empty-trash'), undefined);
+
+  assert.equal(traces(ad), '');
+  assert.equal(traces(usta.email), '');
+  assert.equal(sql('select count(*) from public.trash'), '0');
+  assert.deepEqual(files(usta), kept);
+  const { data: story } = await boss.db.from('tool_events').select('kind, photo_path, actor:profiles(full_name)')
+    .eq('tool_id', (await units(boss, kalan))[0].tool_id).order('id');
+  assert.deepEqual(story, [
+    ['added', kesik], ['taken', null], ['returned', null], ['taken', son], ['returned', sonDonus],
+  ].map(([kind, photo_path]) => ({ kind, photo_path, actor: { full_name: 'Ayrılan kişi' } })));
+  assert.equal((await boss.db.from('tool_events').select('note')
+    .eq('tool_id', (await units(boss, devredilen))[0].tool_id).eq('kind', 'transferred').single()).data!.note, 'Ayrılan kişi');
+  // Yeni fotoğraf çekilince eskiler de gider; silinen hesap yeniden açılamaz, verdiği kod çalışır.
+  await take(ali, [{ kind: 'existing', type_id, photo_path: await photo(ali) }]);
+  sql('select public.finish_deletions()');
+  await callFn(boss, 'empty-trash');
+  assert.deepEqual(files(usta), [disarida]);
+  assert.ok((await boss.db.rpc('set_member', { p_user_id: usta.id, p_role: 'member', p_active: true })).error);
+  assert.equal((await look(davet)).name, 'Bekler');
+});
+
+test('kapatılmış hesap da silinir; geri gelmeyen aletin kaydındaki ad 30 günde silinir', async () => {
+  const kapali = await invited(boss, `Kapalı ${run}`);
+  assert.equal((await boss.db.rpc('set_member', { p_user_id: kapali.id, p_role: 'member', p_active: false })).error, null);
+  assert.equal(await callFn(kapali, 'delete-account'), undefined);
+  assert.deepEqual([hasLogin(kapali), traces(`Kapalı ${run}`)], [false, '']);
+
+  const giden = await invited(boss, `Getirmeyen ${run}`);
+  await take(giden, [{ kind: 'new_type', name: name('Gelmeyen'), category: 'Pense' }]);
+  await callFn(giden, 'delete-account');
+  sql('select public.finish_deletions()');
+  assert.equal((await units(boss, name('Gelmeyen')))[0].holder_name, `Getirmeyen ${run} (ayrıldı)`);
+  sql(`update public.profiles set deleted_at = now() - interval '31 days' where id = '${giden.id}'`);
+  sql('select public.finish_deletions()');
+  assert.equal((await units(boss, name('Gelmeyen')))[0].holder_name, 'Ayrılan kişi');
+  assert.equal(files(giden).length, 1); // Aletin son görüldüğü an.
+});
+
+test('atölye ancak önerilen kişi kabul edince geçer, yeni sahip e-posta ve şifreyle girer', async () => {
+  const sahip = await openWorkshop(`devreden-${run}@example.com`, `Devir ${run}`);
+  const [yeni, oteki] = [await invited(sahip, 'Yeni Sahip'), await invited(sahip, 'Öteki')];
+  const offer = async (by: User, p_user_id: string | null) =>
+    (await by.db.rpc('offer_workshop', { p_user_id })).error?.message;
+  const sees = async (u: User) => (await u.db.from('workshop_offers').select('user_id')).data!.length;
+  const login = { email: `Yeni-Sahip-${run}@example.com`, password: 'yeni-sahip-1' };
+
+  assert.equal(await callFn(sahip, 'delete-account'), 'owner_first');
+  assert.equal(await offer(yeni, oteki.id), 'not_admin');
+  assert.equal(await offer(sahip, sahip.id), 'cannot_change_self');
+  assert.equal(await offer(sahip, ali.id), 'not_found');
+  assert.equal(await callFn(yeni, 'take-over', login), 'offer_gone');
+  assert.equal(await offer(sahip, yeni.id), undefined);
+  assert.deepEqual([await sees(sahip), await sees(yeni), await sees(oteki), await sees(boss)], [1, 1, 0, 0]);
+  assert.equal(await offer(oteki, null), undefined);
+  assert.equal(await sees(sahip), 1); // Başkası öneriyi bozamaz.
+  assert.equal(await offer(yeni, null), undefined);
+  assert.equal(await sees(sahip), 0);
+
+  await offer(sahip, yeni.id);
+  sql(`update public.workshop_offers set created_at = now() - interval '15 days' where user_id = '${yeni.id}'`);
+  assert.equal(await callFn(yeni, 'take-over', login), 'offer_gone');
+  await offer(sahip, yeni.id);
+  await sahip.db.rpc('schedule_workshop_deletion', { p_on: true });
+  assert.equal(await callFn(yeni, 'take-over', { ...login, email: 'yok' }), 'email_invalid');
+  assert.equal(await callFn(yeni, 'take-over', { ...login, password: '1234567' }), 'password_weak');
+  assert.equal(await callFn(yeni, 'take-over', { ...login, email: sahip.email }), 'email_taken');
+  assert.equal(await callFn(oteki, 'take-over', login), 'offer_gone');
+  assert.equal(await callFn(yeni, 'take-over', login), undefined);
+
+  assert.equal(sql(`select string_agg(full_name || ' ' || role || ' ' || is_admin, ', ' order by full_name)
+    from public.profiles where workshop_id = (select workshop_id from public.profiles where id = '${yeni.id}')`),
+  'Öteki member false, Sorumlu manager false, Yeni Sahip manager true');
+  assert.equal((await anon().auth.signInWithPassword(login)).data.user?.id, yeni.id);
+  assert.equal((await oteki.db.from('workshops').select('delete_at').single()).data!.delete_at, null);
+  // Eski sahip artık sorumludur, hesabını silebilir.
+  assert.equal(await callFn(sahip, 'delete-account'), undefined);
+  assert.equal(hasLogin(sahip), false);
+  assert.equal(sql(`select count(*) from auth.audit_log_entries where payload::text ilike '%${sahip.email}%'`), '0');
+});
+
+test('atölye silinince her şeyi gider, komşu atölye etkilenmez', async () => {
+  // workshop_id taşıyan yeni tablo eklediysen drop_workshop fonksiyonuna da ekle, sonra bu listeyi güncelle.
+  assert.equal(sql(`select string_agg(table_name, ' ' order by table_name) from information_schema.columns c
+    join information_schema.tables t using (table_schema, table_name)
+    where table_schema = 'public' and column_name = 'workshop_id' and table_type = 'BASE TABLE'`),
+  'checkouts invites loans profiles recognitions tool_events tool_types tools workshop_offers');
+  const build = async (label: string) => {
+    const sahip = await openWorkshop(`${label}-${run}@example.com`, `Silinecek ${label} ${run}`);
+    const isci = await invited(sahip, `İşçi ${label} ${run}`);
+    assert.equal((await take(isci, [{ kind: 'new_type', name: `Alet ${label} ${run}`, category: 'Pense' }])).error, null);
+    await sahip.db.rpc('create_login_code', { p_user_id: isci.id });
+    await sahip.db.rpc('create_invite', { p_email: null, p_full_name: `Davetli ${label} ${run}`, p_role: 'member' });
+    await sahip.db.rpc('offer_workshop', { p_user_id: isci.id });
+    reply = answer([]);
+    await isci.db.functions.invoke('recognize',
+      { body: { base64: JPEG.toString('base64'), width: 1000, height: 600 } });
+    return { sahip, isci, gone: () => [hasLogin(sahip), hasLogin(isci), files(isci).length,
+      traces(`${label} ${run}`), traces(`${label}-${run}`), traces(isci.id)] };
+  };
+  const rows = () => sql(`select count(*) from public.tools`) + sql('select count(*) from public.profiles')
+    + sql('select count(*) from public.tool_events') + sql('select count(*) from storage.objects');
+  const before = rows();
+  const hemen = await build('hemen');
+  const ws = `Silinecek hemen ${run}`;
+  assert.equal(await callFn(hemen.isci, 'delete-account', { workshop: ws }), 'not_admin');
+  assert.equal(await callFn(hemen.sahip, 'delete-account', { workshop: 'Başka ad' }), 'name_mismatch');
+  assert.equal(await callFn(hemen.sahip, 'delete-account', { workshop: ` ${ws.toUpperCase()}` }), undefined);
+  assert.deepEqual(hemen.gone(), [false, false, 0, '', '', '']);
+  assert.deepEqual((await hemen.isci.db.from('profiles').select('id')).data, []);
+  assert.equal(rows(), before);
+
+  const sonra = await build('sonra');
+  const when = async (u: User) => (await u.db.from('workshops').select('delete_at').single()).data!.delete_at;
+  const schedule = async (u: User, p_on: boolean) =>
+    (await u.db.rpc('schedule_workshop_deletion', { p_on })).error?.message;
+  assert.equal(await schedule(sonra.isci, true), 'not_admin');
+  assert.equal(await schedule(sonra.sahip, true), undefined);
+  const day = await when(sonra.isci);
+  assert.equal(Math.round((new Date(day).getTime() - Date.now()) / 86_400_000), 30);
+  await schedule(sonra.sahip, true);
+  assert.equal(await when(sonra.sahip), day); // İkinci basış günü ötelemez.
+  await schedule(sonra.sahip, false);
+  assert.equal(await when(sonra.sahip), null);
+  await schedule(sonra.sahip, true);
+  sql('select public.finish_deletions()');
+  assert.equal(hasLogin(sonra.sahip), true);
+  sql(`update public.workshops set delete_at = now() where delete_at is not null`);
+  sql('select public.finish_deletions()');
+  await callFn(boss, 'empty-trash');
+  assert.deepEqual(sonra.gone(), [false, false, 0, '', '', '']);
+  assert.equal(rows(), before);
+  assert.equal(sql(`select schedule || ' ' || command from cron.job where jobname = 'silmeleri-tamamla'`),
+    '17 0 * * * select public.finish_deletions()');
+  // Silinecek dosya kaldıysa gece işi sunucuyu çağırır.
+  assert.match(sql(`begin;
+    update public.app_settings set functions_url = 'http://127.0.0.1:1';
+    insert into public.trash values ('photo', 'yok.jpg');
+    select public.finish_deletions();
+    select url from net.http_request_queue;
+    rollback;`), /^http:\/\/127\.0\.0\.1:1\/empty-trash$/m);
 });
