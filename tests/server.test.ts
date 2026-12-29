@@ -294,6 +294,12 @@ test('özet yetişmeyen, geç dönen ve uzun süredir alınmayan aletleri sayar,
   assert.deepEqual(names(data.idle), [['Mengene']]);
   assert.ok(!JSON.stringify(data).includes(usta.id) && !JSON.stringify(data).includes('Sorumlu'));
   assert.equal((await ali.db.rpc('workshop_summary', { p_days: 30 })).error?.message, 'not_manager');
+  // Kaldırılan aletin dönüşleri de sayılmaz.
+  const [kablo] = await units(usta, 'Kablo');
+  assert.equal((await usta.db.rpc('remove_tool', { p_tool_id: kablo.tool_id })).error, null);
+  const { data: left } = await usta.db.rpc('workshop_summary', { p_days: 30 });
+  assert.deepEqual([left.returns, left.on_time], [12, 10]);
+  assert.deepEqual(names(left.late, 'late'), [['Merdiven', 2]]);
   // Başka atölyenin özeti bunları görmez.
   const { data: ours } = await boss.db.rpc('workshop_summary', { p_days: 30 });
   assert.ok(!JSON.stringify(ours).includes('Merdiven'));
