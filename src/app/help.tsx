@@ -36,7 +36,7 @@ function Question({ item, first }: { item: HelpItem; first: boolean }) {
     <View style={!first && styles.line}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
         onPress={() => setOpen(!open)} style={({ pressed }) => [styles.head, pressed && { opacity: 0.7 }]}>
-        <T v={open ? 'strong' : 'body'} style={{ flex: 1 }}>{item.title}</T>
+        <T style={{ flex: 1, fontWeight: open ? '700' : '400' }}>{item.title}</T>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} tint={color.quiet} />
       </Pressable>
       {open && <Answer item={item} />}
