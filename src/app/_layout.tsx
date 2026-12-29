@@ -135,6 +135,7 @@ function Screens() {
       <Stack.Protected guard={!!me?.isAdmin} redirectTo={start}>
         <Stack.Screen name="manage/workshop" options={{ title: 'Atölye ayarları' }} />
       </Stack.Protected>
+      <Stack.Screen name="+not-found" options={{ headerShown: false }} />
     </Stack>
   );
 }
