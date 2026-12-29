@@ -23,7 +23,9 @@ const soon = (hours = 2) => new Date(Date.now() + hours * 3_600_000).toISOString
 const run = Date.now().toString(36);
 
 // Fonksiyonlar konteynerde değil, doğrudan Deno ile çalışır; çağrılar oraya yönlendirilir.
-const PORTS: Record<string, number> = { recognize: 8801, 'reset-password': 8802, 'check-return': 8803 };
+const PORTS: Record<string, number> = {
+  recognize: 8801, 'reset-password': 8802, 'check-return': 8803, enter: 8804,
+};
 const route: typeof fetch = (input, init) => {
   const name = String(input).split('/functions/v1/')[1];
   return fetch(name ? `http://127.0.0.1:${PORTS[name]}/` : input, init);
@@ -169,6 +171,134 @@ test('davet kodu 14 gün geçerlidir, yenilenince yeniden kullanılır', async (
   await join(p_email, (await invite()).data);
 });
 
+/** Kodla girer; giremezse hatanın adını döndürür. */
+async function enter(code: string): Promise<User | string> {
+  const db = anon();
+  const { data, error } = await db.functions.invoke('enter', { body: { code } });
+  if (error) return (await error.context.json()).error;
+  const session = await db.auth.setSession(data);
+  assert.equal(session.error, null);
+  return { db, id: session.data.user!.id, email: session.data.user!.email! };
+}
+const look = async (code: string) => {
+  const { data, error } = await anon().functions.invoke('enter', { body: { code, look: true } });
+  return error ? (await error.context.json()).error : data;
+};
+
+test('davetli e-posta ve şifre olmadan yalnız kodla girer', async () => {
+  const invite = async (p_full_name: string, by = boss) =>
+    (await by.db.rpc('create_invite', { p_email: null, p_full_name, p_role: 'member' })).data as string;
+  const code = await invite('Kodlu Usta');
+  assert.deepEqual(await look(code.toLowerCase()), {
+    name: 'Kodlu Usta', workshop: `Atölye ${run}`, role: 'member', by: 'Sorumlu', login: false, email: null,
+  });
+  // Bakmak kodu harcamaz; aynı anda okutan iki telefondan yalnızca biri girer.
+  const both = await Promise.all([enter(code), enter(code)]);
+  const usta = both.find((u) => typeof u !== 'string') as User;
+  assert.deepEqual(both.filter((u) => typeof u === 'string'), ['code_used']);
+  assert.deepEqual((await usta.db.from('profiles').select('full_name, role, is_admin').eq('id', usta.id)).data,
+    [{ full_name: 'Kodlu Usta', role: 'member', is_admin: false }]);
+  assert.equal((await take(usta, [{ kind: 'new_type', name: `Kodlu ${run}`, category: 'Diğer' }])).error, null);
+  assert.deepEqual([await enter(code), await look(code)], ['code_used', 'code_used']);
+
+  assert.deepEqual([await enter('YANLIS22'), await look('x')], ['code_invalid', 'code_invalid']);
+  const old = await invite('Geç Kalan');
+  sql(`update public.invites set created_at = now() - interval '15 days' where code = '${old}'`);
+  assert.deepEqual([await look(old), await enter(old)], ['code_expired', 'code_expired']);
+
+  // Aynı adlı iki kişi iki ayrı davettir; eski sürümün e-postalı daveti de kodla açılır.
+  assert.notEqual(await invite('Aynı Ad'), await invite('Aynı Ad'));
+  assert.equal(sql(`select count(*) from public.invites where full_name = 'Aynı Ad' and created_by = '${boss.id}'`), '2');
+  const { data: eski } = await boss.db.rpc('create_invite',
+    { p_email: `eski-${run}@example.com`, p_full_name: 'Eski Davetli', p_role: 'member' });
+  assert.equal(((await enter(eski)) as User).email, `eski-${run}@example.com`);
+
+  // Atölye açan davette sahibin e-postası ve şifresi olmalı: kod tek başına yetmez.
+  sql(`insert into public.invites (email, full_name, role, code, workshop_name)
+       values ('acan-${run}@example.com', 'Açan', 'manager', 'ACANKQD2', 'Yeni Yer')`);
+  assert.deepEqual(await look('ACANKQD2'), {
+    name: 'Açan', workshop: 'Yeni Yer', role: 'manager', by: null, login: false, email: `acan-${run}@example.com`,
+  });
+  assert.equal(await enter('ACANKQD2'), 'code_invalid');
+});
+
+test('telefonu değişen, atölye sahibinin verdiği kodla girer ve eski telefon kapanır', async () => {
+  const { data: davet } = await boss.db.rpc('create_invite',
+    { p_email: null, p_full_name: 'Telefon Değiştiren', p_role: 'member' });
+  const eski = (await enter(davet)) as User;
+  const give = (by: User, id = eski.id) => by.db.rpc('create_login_code', { p_user_id: id });
+  assert.equal((await give(ali)).error?.message, 'not_admin');
+  assert.ok((await boss.db.from('login_codes').select('*')).error);
+
+  const { data: ilk } = await give(boss);
+  const { data: code } = await give(boss);
+  assert.equal(await enter(ilk), 'code_invalid'); // Yeni kod çıkınca eskisi geçmez.
+  assert.deepEqual(await look(code), {
+    name: 'Telefon Değiştiren', workshop: `Atölye ${run}`, role: 'member', by: null, login: true, email: null,
+  });
+  assert.equal((await eski.db.auth.refreshSession()).error, null);
+  const yeni = (await enter(code)) as User;
+  assert.equal(yeni.id, eski.id);
+  assert.equal((await yeni.db.from('profiles').select('id').eq('id', yeni.id)).data!.length, 1);
+  assert.ok((await eski.db.auth.refreshSession()).error);
+  assert.equal((await yeni.db.auth.refreshSession()).error, null);
+  assert.equal(await enter(code), 'code_used');
+
+  const { data: gec } = await give(boss);
+  sql(`update public.login_codes set created_at = now() - interval '25 hours' where code = '${gec}'`);
+  assert.equal(await enter(gec), 'code_expired');
+  await boss.db.rpc('set_member', { p_user_id: eski.id, p_role: 'member', p_active: false });
+  assert.equal((await give(boss)).error?.message, 'not_found');
+});
+
+test('özet yetişmeyen, geç dönen ve uzun süredir alınmayan aletleri sayar, kişi adı vermez', async () => {
+  const usta = await openWorkshop(`ozet-${run}@example.com`, `Özet ${run}`);
+  const types = ['Taşlama', 'Pense', 'Kablo', 'Merdiven', 'Mengene'];
+  assert.equal((await take(usta, types.map((name) => ({ kind: 'new_type', name, category: 'Diğer' })))).error, null);
+  await take(usta, [{ kind: 'new_unit', type_id: (await units(usta, 'Pense'))[0].type_id }]);
+  await usta.db.rpc('return_tools', {
+    p_loan_ids: (await usta.db.from('loans').select('id')).data!.map((l) => l.id), p_photo_path: await photo(usta),
+  });
+  const ws = `(select workshop_id from public.profiles where id = '${usta.id}')`;
+  sql(`delete from public.tool_events where workshop_id = ${ws}`);
+  sql(`delete from public.loans where workshop_id = ${ws}`);
+  const at = (day: number, hour: number) =>
+    `((date_trunc('day', now() at time zone 'Europe/Istanbul') - interval '${day} days'
+       + interval '${hour} hours') at time zone 'Europe/Istanbul')`;
+  const id = async (name: string) => (await units(usta, name))[0].tool_id;
+  const lend = async (name: string, day: number, due: number, end: number) =>
+    sql(`insert into public.loans (workshop_id, checkout_id, tool_id, user_id, taken_at, due_at, ended_at, end_reason)
+         select ${ws}, (select id from public.checkouts where user_id = '${usta.id}' limit 1),
+                '${await id(name)}', '${usta.id}', ${at(day, 8)}, ${at(day, due)}, ${at(day, end)}, 'returned'`);
+  for (const day of [1, 2, 3, 4, 5]) {
+    await lend('Taşlama', day, 18, 17);
+    await lend('Pense', day, 18, 17); // İkinci pense hep atölyede: yetişiyor.
+  }
+  for (const day of [1, 2, 3, 4]) await lend('Kablo', day, 10, 17); // Geciken süre "yetişmiyor" sayılmaz.
+  for (const day of [1, 2]) {
+    await lend('Merdiven', day, 17, 16); // Zamanında dönmüş görünür ama süresi dolduktan sonra uzatılmış.
+    sql(`insert into public.tool_events (workshop_id, tool_id, actor_id, kind, due_at, created_at)
+         values (${ws}, '${await id('Merdiven')}', '${usta.id}', 'taken', ${at(day, 10)}, ${at(day, 8)}),
+                (${ws}, '${await id('Merdiven')}', '${usta.id}', 'extended', ${at(day, 17)}, ${at(day, 12)})`);
+  }
+  await lend('Mengene', 70, 18, 17);
+  await lend('Pense', 40, 10, 17);
+
+  const { data, error } = await usta.db.rpc('workshop_summary', { p_days: 30 });
+  assert.equal(error, null);
+  const names = (list: any[], ...keys: string[]) => list.map((r) => [r.name, ...keys.map((k) => r[k])]);
+  assert.deepEqual(
+    [data.days, data.returns, data.on_time, data.returns_before, data.on_time_before], [5, 16, 10, 1, 0]);
+  assert.deepEqual(names(data.short, 'days', 'units'), [['Taşlama', 5, 1], ['Merdiven', 2, 1]]);
+  assert.deepEqual(names(data.late, 'late', 'returns'), [['Kablo', 4, 4], ['Merdiven', 2, 2]]);
+  assert.deepEqual(names(data.idle), [['Mengene']]);
+  assert.ok(!JSON.stringify(data).includes(usta.id) && !JSON.stringify(data).includes('Sorumlu'));
+  assert.equal((await ali.db.rpc('workshop_summary', { p_days: 30 })).error?.message, 'not_manager');
+  // Başka atölyenin özeti bunları görmez.
+  const { data: ours } = await boss.db.rpc('workshop_summary', { p_days: 30 });
+  assert.ok(!JSON.stringify(ours).includes('Merdiven'));
+});
+
 test('her tablo atölyeye göre süzülür, çağrılabilen işlevler bellidir', () => {
   assert.equal(sql(`select string_agg(c.relname, ',') from pg_class c
     where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and (not c.relrowsecurity
@@ -182,15 +312,18 @@ test('her tablo atölyeye göre süzülür, çağrılabilen işlevler bellidir',
       and has_function_privilege('${role}', oid, 'execute')`);
   assert.equal(callable('anon'), 'workshop_signup_open');
   assert.equal(callable('authenticated'), [
-    'cancel_invite', 'create_invite', 'extend_loan', 'finish_tool', 'is_admin', 'is_manager', 'is_member',
+    'cancel_invite', 'create_invite', 'create_login_code', 'extend_loan', 'finish_tool', 'is_admin', 'is_manager', 'is_member',
     'merge_tool_types', 'my_workshop', 'remove_tool', 'rename_workshop', 'report_tool', 'restore_tool',
     'return_tools', 'set_member', 'settle_finished', 'take_tools', 'update_tool_type', 'workshop_signup_open',
+    'workshop_summary',
   ].join(' '));
 });
 
 test('giriş yapmayan hiçbir şey göremez', async () => {
   const db = anon();
-  for (const table of ['profiles', 'tool_overview', 'shopping_list', 'loans', 'invites', 'recognitions']) {
+  for (const table of [
+    'profiles', 'tool_overview', 'shopping_list', 'loans', 'invites', 'recognitions', 'login_codes',
+  ]) {
     const { data, error } = await db.from(table).select('*');
     assert.ok(error, table);
     assert.equal(data, null);
@@ -606,15 +739,15 @@ test('biten malzeme listeden kalkar, Alınacaklar listesine yazılır, yenisi ay
 test('tanıma: listedeki ölçü okunandan farklıysa emin olunmaz', async () => {
   const n = name('Torx');
   await take(ali, ['T9', 'T10', '1/2'].map((size) => ({ kind: 'new_type', name: n, size, category: 'Anahtar' })));
-  const { data: types } = await ali.db.from('tool_types').select('id, name, size, tools(status, finished_at)').order('name');
-  const listed = types!.filter((t) => t.tools.some((x: any) => x.status !== 'removed' || x.finished_at));
-  const row = (size: string) => listed.findIndex((t) => t.name === n && t.size === size) + 1;
-  const id = (size: string) => listed[row(size) - 1].id;
+  const { data: types } = await ali.db.from('tool_types').select('id, size').eq('name', n);
+  const id = (size: string) => types!.find((t) => t.size === size)!.id;
   const base = { name: 'Torx', category: 'Anahtar', sure: true, x1: 1, y1: 1, x2: 90, y2: 90 };
-  reply = answer([
-    { ...base, list_no: row('T9'), size: 'T10' }, { ...base, list_no: row('T9'), size: 'T25' },
-    { ...base, list_no: row('T9'), size: 'T9 x 60' }, { ...base, list_no: row('T9'), size: null },
-  ]);
+  reply = () => {
+    // Aynı adlıların sırası belirsizdir; numara, giden listeden okunur.
+    const list: string = lastRequest.messages[0].content[1].text;
+    const list_no = Number(list.split('\n').find((l) => l.includes(`${n} | T9 |`))!.split('.')[0]);
+    return answer(['T10', 'T25', 'T9 x 60', null].map((size) => ({ ...base, list_no, size })))();
+  };
   const { data } = await ali.db.functions.invoke('recognize',
     { body: { base64: JPEG.toString('base64'), width: 1000, height: 600 } });
   assert.deepEqual(data.tools.map((t: any) => [t.name, t.size, t.typeId, t.sure]), [
@@ -823,6 +956,7 @@ test('atölyeler birbirini görmez, birbirinin kaydına dokunamaz', async () => 
   const reset = await komsu.db.functions.invoke('reset-password', { body: { userId: ali.id } });
   assert.deepEqual(await reset.error.context.json(), { error: 'not_found' });
   assert.equal((await anon().auth.signInWithPassword({ email: ali.email, password: 'atolye-1234' })).error, null);
+  assert.equal((await komsu.db.rpc('create_login_code', { p_user_id: ali.id })).error?.message, 'not_found');
 
   // Aynı alet adı ve aynı davetli iki atölyede ayrı ayrı durur.
   assert.equal((await take(komsu, [{ kind: 'new_type', name: n, category: 'Pense' }])).error, null);

@@ -1,14 +1,18 @@
-// Sunucusuz deneme sürümü: veriler bellekte durur, uygulama kapanınca silinir.
-// Ekranları kurulum yapmadan gezmek için. Tanıma sonucu gerçek değil, örnektir.
+// Örnek atölye: hesabı olmayan kişi uygulamayı bununla gezer. Veriler bellekte durur, çıkınca silinir;
+// fotoğraflar çizimdir, sunucuya hiçbir şey gitmez.
 import { AppError } from '../errors';
+import { SAMPLE_TOOLS, samplePath, sampleUrl } from '../sample';
 import { typeKey } from '../tools';
 import type {
-  Detection, EventKind, Invite, Me, Photo, Profile, Role, ShoppingItem, ToolEvent, ToolUnit,
+  Checked, CodeOwner, Detection, EventKind, Invite, Me, Photo, Profile, Role, ShoppingItem, Summary,
+  ToolEvent, ToolUnit,
 } from '../types';
 import type { Backend, NewWorkshop, ReturnCheck, ReturnInput, TakeInput } from './types';
 
 const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 const ME = 'demo-me';
+const ago = (ms: number) => new Date(Date.now() - ms);
 let counter = 0;
 const id = (prefix: string) => `${prefix}-${++counter}`;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -20,36 +24,59 @@ export class DemoBackend implements Backend {
   private data: ToolUnit[] = [];
   private log = new Map<string, ToolEvent[]>();
   private team: Profile[] = [
-    { id: ME, fullName: 'Deneme Kullanıcısı', role: 'manager', active: true, isAdmin: true },
+    { id: ME, fullName: 'Misafir', role: 'manager', active: true, isAdmin: true },
     { id: 'demo-1', fullName: 'Ahmet Usta', role: 'member', active: true, isAdmin: false },
     { id: 'demo-2', fullName: 'Zeynep Kaya', role: 'member', active: true, isAdmin: false },
   ];
   private pending: Invite[] = [];
-  /** Son bırakma kontrolünde fotoğrafta yokmuş gibi davranılan alet. */
-  private missed: string | null | undefined = null;
-  private workshop = 'Deneme Atölyesi';
+  /** Son bırakma kontrolünde örnek fotoğrafta olmayan aletler. */
+  private missed: string[] = [];
+  private workshop = 'Örnek Atölye';
   /** Biten malzemeler; yenisi alınırsa aynı kayıt geri gelir. */
   private finished: { unit: ToolUnit; by: string; at: Date }[] = [];
 
   constructor() {
-    const seed = (
-      name: string, size: string | null, category: string, holders: (string | null)[], dueHours = 0,
-    ) => {
-      const typeId = id('type');
-      holders.forEach((holder, i) => {
-        const unit = this.addUnit({ typeId, name, size, category }, null, i + 1);
-        if (holder) this.lend(unit, holder, new Date(Date.now() + dueHours * HOUR));
+    const add = (
+      name: string, size: string | null, category: string, photo: string | null, count = 1,
+    ): ToolUnit[] => {
+      const type = { typeId: id('type'), name, size, category };
+      const photoPath = photo && samplePath(photo);
+      return Array.from({ length: count }, () => {
+        const unit = this.addUnit(type, photoPath);
+        this.log.get(unit.toolId)![0].createdAt = ago(80 * DAY);
+        return unit;
       });
     };
-    seed('Pense', null, 'Pense', [null, null]);
-    seed('Akülü matkap', '18 V', 'Elektrikli alet', ['demo-1'], -5);
-    seed('Kombine anahtar', '13 mm', 'Anahtar', ['demo-2'], 20);
-    seed('Kombine anahtar', '17 mm', 'Anahtar', [null]);
-    seed('Şerit metre', '5 m', 'Ölçüm', [ME, null], 0.7);
-    seed('Avuç taşlama', '115 mm', 'Elektrikli alet', [null]);
-    seed('Koli bandı', null, 'Sarf malzeme', [ME], 4);
-    seed('Torx tornavida', 'T9', 'Tornavida', [null]);
-    seed('Torx tornavida', 'T10', 'Tornavida', [null]);
+    const lend = (unit: ToolUnit, who: string, tookHours: number, dueHours: number) => {
+      this.lend(unit, who, ago(-dueHours * HOUR));
+      unit.takenAt = this.log.get(unit.toolId)![0].createdAt = ago(tookHours * HOUR);
+    };
+    const [pense] = add('Pense', null, 'Pense', 'pense', 2);
+    lend(pense, ME, 2, 3);
+    add('Akülü matkap', '18 V', 'Elektrikli alet', 'matkap');
+    add('Düz tornavida', '4 mm', 'Tornavida', 'tornavida');
+    add('Düz tornavida', '6 mm', 'Tornavida', 'tornavida');
+    add('Kombine anahtar', '13 mm', 'Anahtar', 'anahtar');
+    const [metre] = add('Şerit metre', '5 m', 'Ölçüm', 'metre', 2);
+    lend(metre, ME, 1, 0.7);
+    lend(add('Avuç taşlama', '115 mm', 'Elektrikli alet', 'taslama')[0], 'demo-1', 27, -5);
+    lend(add('Çekiç', '500 g', 'Çekiç ve keski', 'cekic')[0], 'demo-2', 3, 20);
+    lend(add('Koli bandı', null, 'Sarf malzeme', 'bant')[0], ME, 1, 4);
+
+    const [terazi] = add('Su terazisi', '60 cm', 'Ölçüm', null);
+    terazi.unseen = { note: 'Fotoğrafta yok', by: 'Zeynep Kaya', at: ago(3 * HOUR) };
+    this.note(terazi.toolId, 'returned', 'demo-2',
+      { note: 'Fotoğrafta yok', photoPath: samplePath('pano'), createdAt: ago(3 * HOUR) });
+
+    const [anahtar] = add('Kombine anahtar', '17 mm', 'Anahtar', 'anahtar');
+    this.note(anahtar.toolId, 'returned', 'demo-1',
+      { photoPath: samplePath('pano'), createdAt: ago(4 * DAY) });
+    this.close(anahtar, 'lost');
+    this.note(anahtar.toolId, 'lost', 'demo-2', { note: 'Yerinde yok', createdAt: ago(2 * DAY) });
+
+    const [zimpara] = add('Zımpara', '120 kum', 'Sarf malzeme', null);
+    this.data = this.data.filter((u) => u !== zimpara);
+    this.finished.push({ unit: zimpara, by: 'Ahmet Usta', at: ago(DAY) });
   }
 
   private addUnit(
@@ -111,6 +138,13 @@ export class DemoBackend implements Backend {
     return () => { this.listener = null; };
   }
   async signIn() { this.listener?.(ME); }
+  async codeOwner(): Promise<CodeOwner> {
+    return {
+      name: this.nameOf(ME), workshop: this.workshop, role: 'member', by: 'Zeynep Kaya', login: false,
+      email: null,
+    };
+  }
+  async enter() { this.listener?.(ME); }
   async join() { this.listener?.(ME); }
   async signupOpen() { return true; }
   async openWorkshop({ workshop, fullName }: NewWorkshop) {
@@ -120,43 +154,34 @@ export class DemoBackend implements Backend {
   }
   async signOut() { this.listener?.(null); }
   async changePassword() {}
-  async profile(): Promise<Me> { return { ...this.team[0], workshop: this.workshop }; }
+  async profile(): Promise<Me> { 
+    return { ...this.team[0], workshop: this.workshop, codeOnly: true };
+  }
 
   async units() { return this.data.map((u) => ({ ...u })); }
   async events(toolId: string) { return this.log.get(toolId) ?? []; }
 
   async recognize() {
     await wait(900);
-    const type = (name: string) => this.data.find((u) => u.name === name)!;
-    const known = (name: string) => {
-      const { typeId, size, category } = type(name);
-      return { name, typeId, size, category };
-    };
-    const tools: Detection[] = [
-      { ...known('Pense'), sure: true, box: { x: 0.05, y: 0.1, width: 0.4, height: 0.35 } },
-      { ...known('Akülü matkap'), sure: true, box: { x: 0.5, y: 0.1, width: 0.45, height: 0.4 } },
-      {
-        name: 'Torx tornavida', typeId: null, size: null, category: 'Tornavida', sure: true,
-        box: { x: 0.1, y: 0.55, width: 0.8, height: 0.3 },
-      },
-    ];
+    const tools = SAMPLE_TOOLS.map(({ name, size, category, take }): Detection => ({
+      name, size, category, box: take, sure: true, typeId: null,
+    }));
     return { recognitionId: null, tools };
   }
   async checkReturn(_photo: Photo, loanIds: string[]): Promise<ReturnCheck> {
     await wait(900);
-    // Birden çok alet bırakılırken sonuncusu fotoğrafta yokmuş gibi davranır.
-    const last = loanIds.length > 1 ? loanIds.at(-1) : null;
-    this.missed = last;
-    return {
-      checkId: null,
-      tools: loanIds.map((loanId) =>
-        ({ loanId, seen: loanId === last ? 'no' as const : 'yes' as const, missing: null, box: null })),
-    };
+    const tools = loanIds.map((loanId): Checked => {
+      const unit = this.data.find((u) => u.loanId === loanId);
+      const box = SAMPLE_TOOLS.find((t) => t.name === unit?.name)?.return ?? null;
+      return { loanId, seen: box ? 'yes' : 'no', missing: null, box };
+    });
+    this.missed = tools.filter((t) => t.seen === 'no').map((t) => t.loanId);
+    return { checkId: null, tools };
   }
   async uploadPhoto(photo: Photo) { return photo.uri; }
   async uploadFull() {}
-  async photoUrl(path: string) { return path; }
-  async fullPhotoUrl(path: string) { return path; }
+  photoUrl(path: string) { return sampleUrl(path); }
+  fullPhotoUrl(path: string) { return sampleUrl(path); }
 
   async take({ items, dueAt, photoPath }: TakeInput) {
     for (const item of items) {
@@ -184,9 +209,10 @@ export class DemoBackend implements Backend {
       this.lend(u, ME, dueAt, item.photoPath, photoPath);
     }
   }
-  async giveBack({ loanIds, photoPath }: ReturnInput) {
+  async giveBack({ loanIds, photoPath, crops }: ReturnInput) {
     for (const u of this.data.filter((x) => x.loanId && loanIds.includes(x.loanId))) {
-      const note = u.loanId === this.missed ? 'Fotoğrafta yok' : null;
+      const note = this.missed.includes(u.loanId!) ? 'Fotoğrafta yok' : null;
+      u.photoPath = crops[u.loanId!] ?? u.photoPath;
       this.close(u, 'available');
       if (note) u.unseen = { note, by: this.nameOf(ME), at: new Date() };
       this.note(u.toolId, 'returned', ME, { photoPath, note });
@@ -222,6 +248,25 @@ export class DemoBackend implements Backend {
     this.note(toolId, 'restored', ME);
   }
   async photoUsage() { return { used: 0, allowed: 1500 }; }
+  async summary(days: number): Promise<Summary> {
+    const tool = (name: string) => {
+      const { toolId, size } = this.data.find((u) => u.name === name)!;
+      return { toolId, name, size };
+    };
+    const week = days < 30;
+    return {
+      ...(week ? { days: 5, returns: 15, onTime: 14, returnsBefore: 16, onTimeBefore: 13 }
+        : { days: 24, returns: 66, onTime: 59, returnsBefore: 58, onTimeBefore: 49 }),
+      short: [
+        { ...tool('Avuç taşlama'), units: 1, days: week ? 3 : 9, handovers: week ? 1 : 4 },
+        ...(week ? [] : [{ ...tool('Akülü matkap'), units: 1, days: 6, handovers: 2 }]),
+      ],
+      late: week ? [] : [
+        { ...tool('Avuç taşlama'), returns: 9, late: 4 }, { ...tool('Çekiç'), returns: 11, late: 2 },
+      ],
+      idle: [{ ...tool('Su terazisi'), lastTaken: ago(74 * DAY) }],
+    };
+  }
   async restore(toolId: string) {
     const u = this.unit(toolId);
     if (u.status === 'out') u.unseen = null;
@@ -251,13 +296,15 @@ export class DemoBackend implements Backend {
   async renameWorkshop(name: string) { this.workshop = name.trim(); }
   async people() { return this.team.map((p) => ({ ...p })); }
   async invites() { return [...this.pending]; }
-  async invite(email: string, fullName: string, role: Role) {
-    this.pending = [...this.pending.filter((i) => i.email !== email),
-      { email, fullName, role, code: 'DENEME23', expired: false }];
-    return 'DENEME23';
+  async invite(fullName: string, role: Role, key = id('invite')) {
+    if (fullName.trim().length < 2) throw new AppError('name_invalid');
+    const code = `RNEK${1000 + counter++}`;
+    this.pending = [...this.pending.filter((i) => i.key !== key),
+      { key, fullName: fullName.trim(), role, code, until: ago(-14 * DAY), expired: false }];
+    return code;
   }
-  async cancelInvite(email: string) {
-    this.pending = this.pending.filter((i) => i.email !== email);
+  async cancelInvite(key: string) {
+    this.pending = this.pending.filter((i) => i.key !== key);
   }
   async setMember(userId: string, role: Role, active: boolean) {
     if (userId === ME) throw new AppError('cannot_change_self');
@@ -266,5 +313,5 @@ export class DemoBackend implements Backend {
     }
     Object.assign(this.team.find((p) => p.id === userId) ?? {}, { role, active });
   }
-  async resetPassword() { return 'deneme12345'; }
+  async loginCode() { return `RNEK${1000 + counter++}`; }
 }

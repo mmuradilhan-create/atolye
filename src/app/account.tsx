@@ -12,6 +12,7 @@ export default function Account() {
   const { signOut } = useSession();
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [message, setMessage] = useState<{ tone: 'done' | 'error'; text: string } | null>(null);
 
   const change = async () => {
@@ -35,13 +36,24 @@ export default function Account() {
         <T tint={color.quiet}>{roleLabel(me)}</T>
         <T tint={color.quiet}>{me.workshop}</T>
       </Card>
-      <Card style={{ gap: space.m }}>
-        <Field label="Yeni şifre" value={password} onChangeText={setPassword} secureTextEntry
-          autoCapitalize="none" autoComplete="new-password" hint="En az 8 karakter" />
-        {message && <Notice {...message} />}
-        <Button kind="plain" label="Şifreyi değiştir" busy={busy} disabled={!password} onPress={change} />
-      </Card>
-      <Button kind="danger" icon="logout" label="Çıkış yap" onPress={signOut} />
+      {!me.codeOnly && (
+        <Card style={{ gap: space.m }}>
+          <Field label="Yeni şifre" value={password} onChangeText={setPassword} secureTextEntry
+            autoCapitalize="none" autoComplete="new-password" hint="En az 8 karakter" />
+          {message && <Notice {...message} />}
+          <Button kind="plain" label="Şifreyi değiştir" busy={busy} disabled={!password} onPress={change} />
+        </Card>
+      )}
+      {leaving ? (
+        <Card style={{ gap: space.m }}>
+          <T>Yeniden girmek için atölye sahibinden giriş kodu istemen gerekir.</T>
+          <Button kind="danger" icon="logout" label="Evet, çıkış yap" onPress={signOut} />
+          <Button kind="plain" label="Vazgeç" onPress={() => setLeaving(false)} />
+        </Card>
+      ) : (
+        <Button kind="danger" icon="logout" label={backend.demo ? 'Örnek atölyeden çık' : 'Çıkış yap'}
+          onPress={me.codeOnly && !backend.demo ? () => setLeaving(true) : signOut} />
+      )}
     </Page>
   );
 }

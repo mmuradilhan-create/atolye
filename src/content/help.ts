@@ -173,16 +173,20 @@ export const HELP: HelpGroup[] = [
         button: 'update',
       },
       {
-        title: 'Şifremi unuttum ya da değiştireceğim',
-        points: [
-          { title: 'Unuttuysan', text: 'Atölye sahibinden geçici şifre iste ve onunla gir.' },
-          { title: 'Değiştirmek için', text: '*Bendekiler* ekranında sağ üstteki kişi simgesine bas. Yeni şifreni yaz ve *Şifreyi değiştir* düğmesine bas.' },
+        title: 'Telefonumu değiştirdim',
+        steps: [
+          'Atölye sahibinden giriş kodu iste.',
+          'Yeni telefonda uygulamayı aç, *Kodla giriş yap* düğmesine bas.',
+          'Karekodu okut, gelen mesajı yapıştır ya da kodu yaz.',
         ],
+        note: 'Kayıtların yerinde durur. Eski telefondaki oturum kendiliğinden kapanır. Uygulamayı silip yeniden kurduysan da yol aynıdır.',
       },
       {
-        title: 'Telefonumu değiştirdim',
-        lead: 'Yeni telefonda aynı e-posta ve şifreyle gir. Kayıtların yerinde durur.',
-        note: 'Eski telefonu başkasına vereceksen önce orada kişi simgesine, sonra *Çıkış yap* düğmesine bas.',
+        title: 'E-posta ve şifreyle giriyorum',
+        points: [
+          { title: 'Şifreni unuttuysan', text: 'Atölye sahibinden giriş kodu iste ve *Kodla giriş yap* ile gir.' },
+          { title: 'Değiştirmek için', text: '*Bendekiler* ekranında sağ üstteki kişi simgesine bas. Yeni şifreni yaz ve *Şifreyi değiştir* düğmesine bas.' },
+        ],
       },
       {
         title: 'Fotoğrafları kim görür?',
@@ -197,8 +201,8 @@ export const HELP: HelpGroup[] = [
         title: 'Sorumlu ne yapar, atölye sahibi ne yapar?',
         points: [
           { title: 'Herkes', text: 'Alır, bırakır, kendi süresini uzatır, kayıp veya bozuk aleti bildirir.' },
-          { title: 'Sorumlu', text: 'Ayrıca gecikenleri izler, ekibe kişi davet eder, biten malzemenin listesini tutar, alet kayıtlarını düzeltir, başkasının üstündeki aleti geri alır, kayıp veya bozuk aleti yeniden kullanıma açar.' },
-          { title: 'Atölye sahibi', text: 'Atölyeyi uygulamada açan kişidir. Sorumlunun yaptığı her şeyi yapar. Sorumluları o seçer, geçici şifreyi o verir, hesabı o kapatır, atölyenin adını o değiştirir.' },
+          { title: 'Sorumlu', text: 'Ayrıca gecikenleri izler, ekibe kişi ekler, özete bakar, biten malzemenin listesini tutar, alet kayıtlarını düzeltir, başkasının üstündeki aleti geri alır, kayıp veya bozuk aleti yeniden kullanıma açar.' },
+          { title: 'Atölye sahibi', text: 'Atölyeyi uygulamada açan kişidir. Sorumlunun yaptığı her şeyi yapar. Sorumluları o seçer, giriş kodunu o verir, hesabı o kapatır, atölyenin adını o değiştirir.' },
         ],
       },
     ],
@@ -218,12 +222,23 @@ export const HELP: HelpGroup[] = [
       {
         title: 'Ekibe kişi nasıl eklenir?',
         steps: [
-          '*Yönetim* sekmesinde sağ üstteki *Kişiler*, sonra *Kişi davet et* düğmesine bas.',
-          'Adını ve e-postasını yaz, *Davet kodu oluştur* düğmesine bas.',
-          '*Paylaş* ile kodu ve indirme bağlantısını gönder.',
-          'Kişi uygulamada *Davet kodum var* yazısına basar, gelen mesajı kod kutusuna yapıştırır ve kendi şifresini belirler.',
+          '*Yönetim* sekmesinde sağ üstteki *Kişiler*, sonra *Kişi ekle* düğmesine bas.',
+          'Adını soyadını yaz, *Karekod oluştur* düğmesine bas. E-posta ve şifre gerekmez.',
+          'Kişi yanındaysa karekodu telefonunun kamerasıyla okutur, uygulama iner. Uygulamada *Kodla giriş yap*, *Karekodu okut* der ve aynı karekodu bir kez daha okutur.',
+          'Uzaktaysa *Mesajla gönder* düğmesine bas. Kişi gelen mesajı kopyalar, uygulamada *Gelen mesajı yapıştır* düğmesine basar.',
         ],
-        note: 'Kod 14 gün geçerlidir. Süresi dolan davet listede kalır, *Yenile* düğmesi yeni kod çıkarır.',
+        note: 'Kod 14 gün geçerlidir ve bir kez kullanılır. Kullanılmayan kod *Bekleyen davetler* altında durur: *Kodu göster* yeniden açar, süresi dolanı *Yenile* yeniler.',
+      },
+      {
+        title: 'Özet ekranı ne gösterir?',
+        lead: '*Yönetim* sekmesindeki *Özet* satırına bas. Son 30 veya 7 günü gösterir.',
+        points: [
+          { title: 'Zamanında dönüş', text: 'Halkanın yeşil kısmı süresinde, kırmızı kısmı geç dönenlerdir. Yeterli kayıt varsa önceki dönemle karşılaştırır.' },
+          { title: 'Yetişmeyen aletler', text: 'İş gününün çoğunda hiçbiri atölyede kalmayan aletler. İkincisini almaya değer mi, buradan görürsün.' },
+          { title: 'Geç dönen aletler', text: 'Dönüş süresi sık aşılan aletler. Süresi dolduktan sonra uzatılanlar da sayılır.' },
+          { title: '60 gündür alınmayanlar', text: 'Yerinde duruyor mu diye bakman gereken aletler.' },
+        ],
+        note: 'Özet aletleri anlatır, kişi adı göstermez.',
       },
       {
         title: 'Başkasının üstündeki alet geri geldi',
@@ -264,10 +279,10 @@ export const HELP: HelpGroup[] = [
         lead: 'Aleti aç ve *Bulundu, kullanıma aç* ya da *Onarıldı, kullanıma aç* düğmesine bas.',
       },
       {
-        title: 'Geçici şifre, sorumlu atama, hesap kapatma, atölyenin adı',
+        title: 'Giriş kodu, sorumlu atama, hesap kapatma, atölyenin adı',
         lead: 'Bunları yalnızca atölye sahibi yapar. İlk üçü için *Kişiler* ekranında kişinin yanındaki *Düzenle* düğmesine bas.',
         points: [
-          { title: 'Geçici şifre ver', text: 'Onaylayınca kişinin eski şifresi geçersiz olur. Çıkan şifreyi *Şifreyi paylaş* ile ilet, bir daha gösterilmez.' },
+          { title: 'Giriş kodu ver', text: 'Telefonu değişen ya da şifresini unutan kişi içindir. Karekodu okutur ya da *Mesajla gönder* ile iletirsin. Kod 1 gün geçerlidir, kişi girince eski telefonundaki oturum kapanır.' },
           { title: 'Sorumlu yap', text: 'Kişinin ekranında *Yönetim* sekmesi açılır.' },
           { title: 'Hesabı kapat', text: 'Kişi artık giremez, geçmişi durur. Üstünde alet varsa önce geri alınmalı.' },
           { title: 'Atölyenin adı', text: '*Yönetim* sekmesinde sağ üstteki çark simgesine bas, adı yazıp *Adı kaydet* düğmesine bas.' },

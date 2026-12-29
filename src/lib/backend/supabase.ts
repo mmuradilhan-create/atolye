@@ -6,8 +6,8 @@ import { AppState, Platform } from 'react-native';
 import { AppError, type ErrorCode, toAppError } from '../errors';
 import { INVITE_DAYS } from '../invite';
 import type {
-  Box, Checked, EventKind, Me, Photo, PhotoUsage, Profile, Role, ShoppingItem, TakeItem, ToolEvent,
-  ToolStatus, ToolUnit,
+  Box, Checked, CodeOwner, EventKind, Me, Photo, PhotoUsage, Profile, Role, ShoppingItem, Summary,
+  SummaryTool, TakeItem, ToolEvent, ToolStatus, ToolUnit,
 } from '../types';
 import type { Backend, NewWorkshop, Recognition, ReturnCheck, ReturnInput, TakeInput } from './types';
 
@@ -17,6 +17,8 @@ const fullPath = (path: string) => path.replace(/\.jpg$/, '-tam.jpg');
 const PAGE = 1000;
 const DAY = 24 * 3_600_000;
 const URL_SECONDS = 3600;
+/** Kodla girenin hesabındaki yer tutucu adres (veritabanındaki create_invite ile aynı). */
+const NO_EMAIL = '@kod.atolye.invalid';
 
 type OverviewRow = {
   tool_id: string; type_id: string; name: string; size: string | null; category: string;
@@ -115,9 +117,19 @@ export class SupabaseBackend implements Backend {
       ? new AppError('login_invalid', error) : toAppError(error);
   }
 
+  codeOwner(code: string): Promise<CodeOwner> {
+    return this.call('enter', { code, look: true });
+  }
+
+  async enter(code: string) {
+    const session = await this.call<{ access_token: string; refresh_token: string }>('enter', { code });
+    const { error } = await this.db.auth.setSession(session);
+    if (error) throw toAppError(error);
+  }
+
   join(email: string, code: string, password: string) {
     // Davet tutmazsa veritabanı kaydı reddeder.
-    return this.signUp(email, password, { invite_code: code.trim().toUpperCase() }, 'invite_invalid');
+    return this.signUp(email, password, { invite_code: code }, 'code_used');
   }
 
   async signupOpen() {
@@ -160,12 +172,19 @@ export class SupabaseBackend implements Backend {
   }
 
   async profile(userId: string): Promise<Me> {
-    const row = await run(this.db.from('profiles')
-      .select('id, full_name, role, active, is_admin, workshop:workshops(name)').eq('id', userId)
-      .returns<ProfileRow[]>().maybeSingle());
+    const [row, { data }] = await Promise.all([
+      run(this.db.from('profiles')
+        .select('id, full_name, role, active, is_admin, workshop:workshops(name)').eq('id', userId)
+        .returns<ProfileRow[]>().maybeSingle()),
+      this.db.auth.getSession(),
+    ]);
     if (!row) throw new AppError('not_member');
-    // Hesabı kapatılan kişi atölyeyi göremez, kendi kaydını görür.
-    return { ...toProfile(row), workshop: row.workshop?.name ?? '' };
+    return {
+      ...toProfile(row),
+      // Hesabı kapatılan kişi atölyeyi göremez, kendi kaydını görür.
+      workshop: row.workshop?.name ?? '',
+      codeOnly: !!data.session?.user.email?.endsWith(NO_EMAIL),
+    };
   }
 
   async units() {
@@ -321,6 +340,24 @@ export class SupabaseBackend implements Backend {
     return { used: used.count ?? 0, allowed: workshop!.monthly_photos };
   }
 
+  async summary(days: number): Promise<Summary> {
+    type Tool = { tool_id: string; name: string; size: string | null };
+    const r = await this.rpc<{
+      days: number; returns: number; on_time: number; returns_before: number; on_time_before: number;
+      short: (Tool & { units: number; days: number; handovers: number })[];
+      late: (Tool & { returns: number; late: number })[];
+      idle: (Tool & { last_taken: string })[];
+    }>('workshop_summary', { p_days: days });
+    const tool = (t: Tool): SummaryTool => ({ toolId: t.tool_id, name: t.name, size: t.size });
+    return {
+      days: r.days, returns: r.returns, onTime: r.on_time,
+      returnsBefore: r.returns_before, onTimeBefore: r.on_time_before,
+      short: r.short.map((t) => ({ ...tool(t), units: t.units, days: t.days, handovers: t.handovers })),
+      late: r.late.map((t) => ({ ...tool(t), returns: t.returns, late: t.late })),
+      idle: r.idle.map((t) => ({ ...tool(t), lastTaken: new Date(t.last_taken) })),
+    };
+  }
+
   restore(toolId: string) {
     return this.rpc('restore_tool', { p_tool_id: toolId });
   }
@@ -347,21 +384,25 @@ export class SupabaseBackend implements Backend {
   async invites() {
     const rows = await run(this.db.from('invites')
       .select('email, full_name, role, code, created_at').is('used_at', null).order('created_at'));
-    return (rows ?? []).map((r) => ({
-      email: r.email, fullName: r.full_name, role: r.role as Role, code: r.code,
-      expired: new Date(r.created_at).getTime() < Date.now() - INVITE_DAYS * DAY,
-    }));
+    return (rows ?? []).map((r) => {
+      const until = new Date(new Date(r.created_at).getTime() + INVITE_DAYS * DAY);
+      return {
+        key: r.email, fullName: r.full_name, role: r.role as Role, code: r.code, until,
+        expired: until.getTime() < Date.now(),
+      };
+    });
   }
-  invite(email: string, fullName: string, role: Role) {
-    return this.rpc<string>('create_invite', { p_email: email, p_full_name: fullName, p_role: role });
+  invite(fullName: string, role: Role, key?: string) {
+    return this.rpc<string>('create_invite',
+      { p_email: key ?? null, p_full_name: fullName, p_role: role });
   }
-  cancelInvite(email: string) {
-    return this.rpc('cancel_invite', { p_email: email });
+  cancelInvite(key: string) {
+    return this.rpc('cancel_invite', { p_email: key });
   }
   setMember(userId: string, role: Role, active: boolean) {
     return this.rpc('set_member', { p_user_id: userId, p_role: role, p_active: active });
   }
-  async resetPassword(userId: string) {
-    return (await this.call<{ password: string }>('reset-password', { userId })).password;
+  loginCode(userId: string) {
+    return this.rpc<string>('create_login_code', { p_user_id: userId });
   }
 }

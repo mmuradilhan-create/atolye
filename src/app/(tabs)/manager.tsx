@@ -89,6 +89,20 @@ export default function Manager() {
           </>
         )}
         {units.length > 0 && <Status units={units} out={out} />}
+        {units.length > 0 && (
+          <Pressable accessibilityRole="button" accessibilityLabel="Özet, son 30 gün"
+            onPress={() => router.navigate('/manage/summary')}
+            style={({ pressed }) => pressed && { opacity: 0.7 }}>
+            <Card style={styles.toSummary}>
+              <Icon name="chart-donut" size={28} tint={color.green} />
+              <View style={{ flex: 1 }}>
+                <T v="strong">Özet</T>
+                <T v="small" tint={color.quiet}>Yetişmeyen ve geç dönen aletler</T>
+              </View>
+              <Icon name="chevron-right" tint={color.quiet} />
+            </Card>
+          </Pressable>
+        )}
         {usage && usage.used >= usage.allowed * USAGE_WARNING && (
           <Notice text={`Son 30 günde ${usage.allowed} otomatik tanıma hakkının ${usage.used} tanesi kullanıldı. ${
             usage.used >= usage.allowed ? 'Hak doldu:' : 'Dolarsa'} aletler elle eklenir, bırakma fotoğrafı kontrol edilmez.`} />
@@ -300,6 +314,7 @@ function Person({ list, nameOf, line }: PersonProps & { line: boolean }) {
 const styles = StyleSheet.create({
   heading: { marginTop: space.s },
   status: { gap: space.m },
+  toSummary: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   sentence: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   bar: { flexDirection: 'row', gap: 2, height: 12 },
   // Yüzlerce alet içindeki tek kayıp da çubukta seçilsin.

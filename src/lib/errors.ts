@@ -2,7 +2,9 @@
 const MESSAGES = {
   offline: 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.',
   login_invalid: 'E-posta veya şifre yanlış.',
-  invite_invalid: 'E-posta ve davet kodu eşleşmiyor. Kodu sorumludan yeniden iste.',
+  code_invalid: 'Bu kod tanınmadı. Harfleri kontrol et ya da sorumludan yeni kod iste.',
+  code_used: 'Bu kod daha önce kullanılmış. Atölye sahibinden yeni giriş kodu iste.',
+  code_expired: 'Bu kodun süresi dolmuş. Yeni kod iste.',
   signup_closed: 'Şu an yeni atölye açılamıyor.',
   password_weak: 'Şifre en az 8 karakter olmalı.',
   not_member: 'Hesabın kapalı görünüyor. Atölye sahibiyle konuş.',

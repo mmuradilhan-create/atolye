@@ -27,10 +27,16 @@ export function FirstSteps() {
   return (
     <View style={{ gap: space.m, paddingTop: space.m }}>
       <T v="heading">Üstünde alet yok</T>
-      <View style={styles.pair}>
-        <Shot photo="sideBySide" title="Alırken çek" text="Aletleri yan yana koy, Al düğmesine bas." />
-        <Shot photo="inPlace" title="Bırakırken yine çek" text="Yerine koy, Bırak düğmesine bas." />
-      </View>
+      <TwoShots />
+    </View>
+  );
+}
+
+export function TwoShots() {
+  return (
+    <View style={styles.pair}>
+      <Shot photo="sideBySide" title="Alırken çek" text="Aletleri yan yana koy, Al düğmesine bas." />
+      <Shot photo="inPlace" title="Bırakırken yine çek" text="Yerine koy, Bırak düğmesine bas." />
     </View>
   );
 }

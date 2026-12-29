@@ -103,7 +103,7 @@ export default function ReturnPhoto() {
     return (
       <>
         <Stack.Screen options={{ headerShown: false }} />
-        <Camera onPhoto={(raw) => run({ raw, sent: normalizePhoto(raw) })}
+        <Camera sample="return" onPhoto={(raw) => run({ raw, sent: normalizePhoto(raw) })}
           hint={units.length === 1 ? `Yerine koy ve çek: ${fullName(units[0])}`
             : doubtful.length > 0 ? `Eksik çıkan: ${names(doubtful)}. Hepsini birlikte yeniden çek`
             : 'Aletleri yerine koy, hepsi görünsün'} />

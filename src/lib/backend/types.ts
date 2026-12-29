@@ -1,6 +1,6 @@
 import type {
-  Checked, Detection, Invite, Me, Photo, PhotoUsage, Profile, Role, ShoppingItem, TakeItem, ToolEvent,
-  ToolUnit,
+  Checked, CodeOwner, Detection, Invite, Me, Photo, PhotoUsage, Profile, Role, ShoppingItem, Summary,
+  TakeItem, ToolEvent, ToolUnit,
 } from '../types';
 
 export type Recognition = { recognitionId: string | null; tools: Detection[] };
@@ -33,6 +33,11 @@ export interface Backend {
 
   onSession(listener: (userId: string | null) => void): () => void;
   signIn(email: string, password: string): Promise<void>;
+  /** Kod kime ait? Kodu harcamaz. */
+  codeOwner(code: string): Promise<CodeOwner>;
+  /** Kodla girer; e-posta ve şifre istemez. */
+  enter(code: string): Promise<void>;
+  /** Yeni atölyenin sahibi, davetindeki e-posta ve seçtiği şifreyle kaydolur. */
   join(email: string, code: string, password: string): Promise<void>;
   /** Sunucu yeni atölye açmaya izin veriyor mu? */
   signupOpen(): Promise<boolean>;
@@ -66,6 +71,7 @@ export interface Backend {
   /** bought: yenisi alındı, malzeme yeniden atölyede. Değilse alınmayacak, listeden çıkar. */
   settle(toolId: string, bought: boolean): Promise<void>;
   photoUsage(): Promise<PhotoUsage>;
+  summary(days: number): Promise<Summary>;
 
   restore(toolId: string): Promise<void>;
   remove(toolId: string): Promise<void>;
@@ -75,8 +81,10 @@ export interface Backend {
   renameWorkshop(name: string): Promise<void>;
   people(): Promise<Profile[]>;
   invites(): Promise<Invite[]>;
-  invite(email: string, fullName: string, role: Role): Promise<string>;
-  cancelInvite(email: string): Promise<void>;
+  /** key verilirse o davet yeni kodla yenilenir. */
+  invite(fullName: string, role: Role, key?: string): Promise<string>;
+  cancelInvite(key: string): Promise<void>;
   setMember(userId: string, role: Role, active: boolean): Promise<void>;
-  resetPassword(userId: string): Promise<string>;
+  /** Telefonu değişen kişi için tek kullanımlık kod. */
+  loginCode(userId: string): Promise<string>;
 }

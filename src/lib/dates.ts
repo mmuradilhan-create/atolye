@@ -14,18 +14,19 @@ function dayDiff(a: Date, b: Date): number {
   return Math.round((start(a) - start(b)) / DAY);
 }
 
-/** "bugün 18:00", "yarın 09:00", "Cuma 14:00", "12 Oca 14:00" */
-export function when(d: Date, now = new Date()): string {
+/** "bugün", "yarın", "Cuma", "12 Oca" */
+export function dayName(d: Date, now = new Date()): string {
   const diff = dayDiff(d, now);
   const year = d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`;
-  const day =
-    diff === 0 ? 'bugün'
+  return diff === 0 ? 'bugün'
     : diff === 1 ? 'yarın'
     : diff === -1 ? 'dün'
     : diff > 1 && diff < 7 ? DAYS[d.getDay()]
     : `${d.getDate()} ${MONTHS[d.getMonth()]}${year}`;
-  return `${day} ${clock(d)}`;
 }
+
+/** "bugün 18:00", "yarın 09:00", "Cuma 14:00", "12 Oca 14:00" */
+export const when = (d: Date, now = new Date()) => `${dayName(d, now)} ${clock(d)}`;
 
 /** Aradan geçen süre. Bir günden uzunsa takvim günü sayılır: cumadan pazartesiye 3 gündür. */
 function span(from: Date, to: Date): string {

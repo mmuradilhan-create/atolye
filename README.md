@@ -26,7 +26,7 @@ Gerekenler: bir Supabase projesi ve bir Claude API anahtarı (Claude Console).
    ```
 
 2. **Giriş ayarı.** Supabase panelinde Authentication altındaki e-posta sağlayıcısında:
-   - "Confirm email" **kapalı** olmalı. Uygulama e-posta göndermez; kişiyi davet kodu doğrular.
+   - "Confirm email" **kapalı** olmalı. Uygulama e-posta göndermez; kişiyi kod doğrular.
    - En kısa şifre uzunluğu 8 olmalı.
    - Yeni kayıt açık kalmalı. Daveti olmayan biri kayıt olamaz, bunu veritabanı engeller.
 
@@ -45,9 +45,9 @@ Gerekenler: bir Supabase projesi ve bir Claude API anahtarı (Claude Console).
    returning code;
    ```
 
-   E-posta küçük harf olmalı, kod 14 gün geçerlidir. Uygulamada "Davet kodum var" ile hesabını aç.
-   Bu davet yeni bir atölye açar, kullanan kişi de onun sahibi olur: sorumlu atamak, hesap kapatmak ve geçici şifre vermek yalnızca onun yetkisidir.
-   Diğer herkesi uygulamadaki Yönetim sekmesinden davet et.
+   E-posta küçük harf olmalı, kod 14 gün geçerlidir. Uygulamada "Kodla giriş yap" ile kodu yaz ve şifreni belirle.
+   Bu davet yeni bir atölye açar, kullanan kişi de onun sahibi olur: sorumlu atamak, hesap kapatmak ve giriş kodu vermek yalnızca onun yetkisidir.
+   Diğer herkesi uygulamadaki Yönetim sekmesinden ekle; onlardan e-posta ve şifre istenmez.
 
 5. **Uygulama.** `.env.example` dosyasını `.env.local` adıyla kopyala. Proje adresini ve
    *publishable* anahtarı yaz. Gizli (*secret*) anahtarı buraya yazma: buradaki her şey telefona iner.
@@ -63,6 +63,17 @@ Bütün atölyeler aynı sunucuyu kullanır ama birbirini görmez. Kişi tek bir
   açabilir ve her tanıma isteği API hesabından düşer.
 - Yeni tablo eklerken: `workshop_id` sütunu, okuma kuralı ve `tests/server.test.ts` içindeki yalıtım
   testine satır şart. Fonksiyonlarda `caller.admin` ile yapılan sorguyu `caller.workshopId` ile süz.
+
+## Giriş
+
+- Atölye sahibi e-posta ve şifreyle, ekibi kodla girer. Karekodda kurulum adresi ve kod vardır
+  (`src/lib/invite.ts`): telefonun kamerası uygulamayı indirir, uygulamadaki okuyucu kodu alır.
+- Kodla giren kişinin hesabında `@kod.atolye.invalid` ile biten yer tutucu bir adres durur; oraya e-posta gitmez.
+- Davet kodu 14 gün, telefonu değişene verilen giriş kodu 1 gün geçerlidir. İkisi de bir kez kullanılır.
+  Kodu oturuma `enter` fonksiyonu çevirir; giriş kodu kullanılınca kişinin öteki oturumları kapanır.
+- `reset-password` yalnızca 12 ve daha eski sürümler için durur.
+- "Örnek atölyeyi gez" sunucuya bağlanmaz (`src/lib/backend/demo.ts`). Sunucu adresi verilmeden derlenen
+  uygulama da örnek atölyeyle açılır.
 
 ## Tanıma modeli
 
@@ -116,4 +127,4 @@ Davet mesajındaki bağlantı `install` fonksiyonudur. Yeni APK çıkınca
 | `src/lib` | Kurallar, sunucu bağlantısı, fotoğraf, hatırlatma |
 | `src/content/help.ts` | Yardım ekranının metni |
 | `supabase/migrations` | Tablolar, yetkiler ve bütün yazma işlemleri |
-| `supabase/functions` | Alet tanıma, bırakma kontrolü, geçici şifre, kurulum bağlantısı |
+| `supabase/functions` | Alet tanıma, bırakma kontrolü, kodla giriş, kurulum bağlantısı |

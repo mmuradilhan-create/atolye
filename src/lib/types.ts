@@ -7,11 +7,41 @@ export type Profile = {
   isAdmin: boolean;
 };
 /** Giriş yapan kişi. */
-export type Me = Profile & { workshop: string };
+export type Me = Profile & {
+  workshop: string;
+  /** Kodla girdi: e-postası ve şifresi yok, çıkarsa atölye sahibinden yeni kod ister. */
+  codeOnly: boolean;
+};
 export type Invite = {
-  email: string; fullName: string; role: Role; code: string;
+  /** Yenilemek ve silmek için sunucudaki adı. */
+  key: string;
+  fullName: string; role: Role; code: string; until: Date;
   /** Süresi dolmuş, bu kodla artık girilemez. */
   expired: boolean;
+};
+
+/** Kodun kime ait olduğu; girmeden önce gösterilir. */
+export type CodeOwner = {
+  name: string; workshop: string; role: Role;
+  /** Davet eden. */
+  by: string | null;
+  /** Hesabı zaten var, yeni telefonda giriyor. */
+  login: boolean;
+  /** Dolu ise bu kişi yeni atölyenin sahibidir; e-posta ve şifreyle kaydolur. */
+  email: string | null;
+};
+
+export type SummaryTool = { toolId: string; name: string; size: string | null };
+/** Atölyenin bir dönemi. Bilerek kişi adı taşımaz. */
+export type Summary = {
+  /** En az bir hareket olan gün sayısı. */
+  days: number;
+  returns: number; onTime: number;
+  /** Aynı uzunluktaki bir önceki dönem. */
+  returnsBefore: number; onTimeBefore: number;
+  short: (SummaryTool & { units: number; days: number; handovers: number })[];
+  late: (SummaryTool & { returns: number; late: number })[];
+  idle: (SummaryTool & { lastTaken: Date })[];
 };
 
 /** Tek bir fiziksel alet: "Pense #2". */

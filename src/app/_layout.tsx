@@ -46,6 +46,8 @@ function Gate({ children }: { children: ReactNode }) {
 
 function Screens() {
   const { me } = useSession();
+  // Girince, çıkınca veya yetki kalkınca ekranı kapanan kişinin düşeceği yer.
+  const start = me ? '(tabs)' : 'welcome';
   return (
     <Stack screenOptions={{
       headerTintColor: color.ink, headerTitleStyle: { fontSize: 20, fontWeight: '700' },
@@ -53,10 +55,15 @@ function Screens() {
       headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal',
       contentStyle: { backgroundColor: color.page },
     }}>
-      <Stack.Protected guard={!me}>
-        <Stack.Screen name="login" options={{ headerShown: false }} />
+      <Stack.Protected guard={!me} redirectTo={start}>
+        <Stack.Screen name="welcome" options={{ headerShown: false }} />
+        <Stack.Screen name="join" options={{ title: 'Kodla giriş' }} />
+        <Stack.Screen name="scan" options={{ headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="invite" options={{ title: 'Kodla giriş' }} />
+        <Stack.Screen name="sign-in" options={{ title: 'E-postayla giriş' }} />
+        <Stack.Screen name="open-workshop" options={{ title: 'Yeni atölye aç' }} />
       </Stack.Protected>
-      <Stack.Protected guard={!!me}>
+      <Stack.Protected guard={!!me} redirectTo={start}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Ana ekran' }} />
         <Stack.Screen name="take/camera" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="take/review" options={{ title: 'Aletleri kontrol et' }} />
@@ -69,11 +76,13 @@ function Screens() {
         <Stack.Screen name="account" options={{ title: 'Hesabım' }} />
         <Stack.Screen name="help" options={{ title: 'Yardım' }} />
       </Stack.Protected>
-      <Stack.Protected guard={me?.role === 'manager'}>
+      <Stack.Protected guard={me?.role === 'manager'} redirectTo={start}>
         <Stack.Screen name="manage/people" options={{ title: 'Kişiler' }} />
+        <Stack.Screen name="manage/code" options={{ title: 'Kod' }} />
+        <Stack.Screen name="manage/summary" options={{ title: 'Özet' }} />
         <Stack.Screen name="manage/type" options={{ title: 'Aleti düzenle' }} />
       </Stack.Protected>
-      <Stack.Protected guard={!!me?.isAdmin}>
+      <Stack.Protected guard={!!me?.isAdmin} redirectTo={start}>
         <Stack.Screen name="manage/workshop" options={{ title: 'Atölye ayarları' }} />
       </Stack.Protected>
     </Stack>

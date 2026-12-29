@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { backend } from '@/lib/backend';
+import { backend, openSample } from '@/lib/backend';
 import { toAppError } from '@/lib/errors';
 import { clearReminders } from '@/lib/reminders';
 import type { Me } from '@/lib/types';
@@ -13,6 +13,8 @@ type Session = {
   /** Kişinin kaydını sunucudan yeniden okur. */
   refresh: () => void;
   signOut: () => Promise<void>;
+  /** Hesap açmadan örnek atölyeyi gezdirir; çıkmak için signOut. */
+  visitSample: () => void;
 };
 
 const Context = createContext<Session | null>(null);
@@ -35,8 +37,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [sample, setSample] = useState(false);
 
-  useEffect(() => backend.onSession(setUserId), []);
+  // Örnek atölyeye girip çıkınca veri kapısı değişir, oturum yeniden dinlenir.
+  useEffect(() => backend.onSession(setUserId), [sample]);
 
   useEffect(() => {
     if (!userId) return;
@@ -52,14 +56,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { live = false; };
   }, [userId, attempt]);
 
+  const visitSample = useCallback(() => {
+    openSample(true);
+    setSample(true);
+  }, []);
+
   const signOut = useCallback(async () => {
+    if (sample) {
+      // Ekranlar kapanmadan kapı değişirse örnek ekranlar gerçek sunucuya sorardı.
+      setUserId(null);
+      setMe(null);
+      setError(null);
+      setSample(false);
+      openSample(false);
+      return;
+    }
     await clearReminders();
     await backend.signOut();
     // Telefon başkasına geçerse atölyenin fotoğrafları içinde kalmasın.
     void Image.clearDiskCache().catch(() => undefined);
     setMe(null);
     setError(null);
-  }, []);
+  }, [sample]);
 
   const value = useMemo<Session>(() => ({
     me: userId === undefined ? undefined
@@ -67,8 +85,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       : me?.id === userId ? me : undefined,
     error: userId ? error : null,
     refresh: () => { setError(null); setAttempt((n) => n + 1); },
-    signOut,
-  }), [userId, me, error, signOut]);
+    signOut, visitSample,
+  }), [userId, me, error, signOut, visitSample]);
 
   return <Context value={value}>{children}</Context>;
 }

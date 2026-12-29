@@ -8,10 +8,11 @@ import { backend } from '@/lib/backend';
 import { useMe } from '@/state/session';
 import { color, radius, shadow, space } from '@/theme';
 
-const update = Platform.OS === 'android' ? backend.installUrl : null;
+const updateUrl = () => (Platform.OS === 'android' ? backend.installUrl : null);
 
 export default function Help() {
   const me = useMe();
+  const update = updateUrl();
   return (
     <Page>
       {HELP.filter((g) => !g.manager || me.role === 'manager').map((g) => (
@@ -44,6 +45,7 @@ function Question({ item, first }: { item: HelpItem; first: boolean }) {
 }
 
 function Answer({ item: { photos, lead, steps, points, note, button } }: { item: HelpItem }) {
+  const update = updateUrl();
   return (
     <View style={styles.body}>
       {photos && <PhotoExamples kind={photos} />}

@@ -8,6 +8,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { backend } from '@/lib/backend';
+import { useSession } from '@/state/session';
 import { color, MAX_WIDTH, radius, shadow, space } from '@/theme';
 
 export type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -74,13 +75,28 @@ export function Page({
   );
 }
 
+/** Örnek atölyenin her ekranında durur; gerçek sanılmasın ve çıkışı aranmasın. */
 export function DemoBanner() {
+  const { me, signOut } = useSession();
+  if (!me) return null;
   return (
     <View style={styles.demo}>
-      <T v="small" style={{ textAlign: 'center' }}>
-        Deneme sürümü: kayıtlar geçici, sonuçlar örnek
-      </T>
+      <T v="small" style={{ flex: 1 }}>Örnek atölye. Kayıtlar gerçek değildir.</T>
+      <Pressable accessibilityRole="button" accessibilityLabel="Örnek atölyeden çık" onPress={signOut}
+        hitSlop={8} style={({ pressed }) => [styles.demoOut, pressed && { opacity: 0.6 }]}>
+        <T v="small" style={{ fontWeight: '700' }}>Çık</T>
+      </Pressable>
     </View>
+  );
+}
+
+/** Zeminsiz, yalnızca yazıdan oluşan düğme. */
+export function LinkButton({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress}
+      style={({ pressed }) => [styles.link, pressed && { opacity: 0.6 }]}>
+      <T v="strong" tint={color.green}>{label}</T>
+    </Pressable>
   );
 }
 
@@ -252,7 +268,17 @@ const styles = StyleSheet.create({
     borderTopColor: color.line, paddingHorizontal: space.l, paddingTop: space.m,
   },
   footerInner: { width: '100%', maxWidth: MAX_WIDTH - 2 * space.l, alignSelf: 'center', gap: space.s },
-  demo: { backgroundColor: color.yellowTint, paddingVertical: 6, paddingHorizontal: space.l },
+  demo: {
+    backgroundColor: color.yellowTint, paddingVertical: 6, paddingHorizontal: space.l,
+    flexDirection: 'row', alignItems: 'center', gap: space.m,
+  },
+  demoOut: {
+    minHeight: 32, justifyContent: 'center', paddingHorizontal: space.l, borderRadius: radius.l,
+    borderWidth: 1, borderColor: color.amber, backgroundColor: color.surface,
+  },
+  link: {
+    alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: space.m,
+  },
   card: { backgroundColor: color.surface, borderRadius: radius.m, padding: space.m, ...shadow },
   button: {
     minHeight: 54, borderRadius: radius.m, borderWidth: 1, borderColor: 'transparent',

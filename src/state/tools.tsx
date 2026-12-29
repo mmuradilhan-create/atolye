@@ -113,7 +113,8 @@ export function ToolsProvider({ children }: { children: ReactNode }) {
 
   const { mine, loading } = lists;
   useEffect(() => {
-    if (!loading) void syncReminders(mine).then((ok) => setRemindersOff(!ok));
+    // Örnek atölyenin aletleri için bildirim izni istenmez.
+    if (!loading && !backend.demo) void syncReminders(mine).then((ok) => setRemindersOff(!ok));
   }, [loading, mine]);
 
   // Hatırlatmaya dokunan üstündekileri görsün; yarıda kalan alış veya bırakış bozulmasın.

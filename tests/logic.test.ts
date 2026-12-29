@@ -9,7 +9,7 @@ import ts from 'typescript';
 import { duePresets, remaining, when } from '../src/lib/dates.ts';
 import { photoSize } from '../src/lib/photo-size.ts';
 import { lastSeen } from '../src/lib/history.ts';
-import { readInvite } from '../src/lib/invite.ts';
+import { codeLink, readCode, spaced } from '../src/lib/invite.ts';
 import {
   guesses, guessLabels, planItems, sizeMissing, toTakeItem, type DraftItem,
 } from '../src/lib/plan.ts';
@@ -134,15 +134,25 @@ test('emin olunmayan alet cevaplanmadan kaydedilmez, ölçüler tek dokunuşla s
   assert.deepEqual(plan([known, { ...known, key: 'b', sure: true }], units)[1].selected, { kind: 'existing' });
 });
 
-test('davet mesajının tamamı yapıştırılınca kod ve e-posta ayıklanır', () => {
-  const lines = ['Atölye seni Atölye uygulamasına davet ediyor.', 'Android için indir: https://x.co/functions/v1/install',
-    'E-posta: ali.can@example.com', 'Davet kodu: K7MPQ2RS', 'Uygulamayı açınca "Davet kodum var" seçeneğine bas.'];
-  const found = { code: 'K7MPQ2RS', email: 'ali.can@example.com' };
-  // Tek satırlık kutu satır sonunu boşluğa çevirir ya da siler.
-  for (const gap of ['\n', ' ', '']) assert.deepEqual(readInvite(lines.join(gap)), found);
-  assert.deepEqual(readInvite('Davet kodu: k7mpq2rs'), { code: 'K7MPQ2RS', email: null });
-  assert.deepEqual(readInvite(' k7mpq2rs '), { code: 'k7mpq2rs', email: null });
-  assert.deepEqual(readInvite('K7M'), { code: 'K7M', email: null });
+test('kod: karekoddan, mesajın tamamından ve elle yazılandan okunur', () => {
+  const install = 'https://x.co/functions/v1/install';
+  assert.equal(readCode(codeLink(install, 'K7MPQ2RS')), 'K7MPQ2RS');
+  assert.equal(readCode(codeLink(null, 'K7MPQ2RS')), 'K7MPQ2RS');
+  for (const kind of ['Davet', 'Giriş']) {
+    const lines = ['Demir Atölyesi seni Atölye uygulamasına ekledi.', '', `1. Android telefona indir: ${install}`,
+      '2. Uygulamayı aç, "Kodla giriş yap" seçeneğine bas.', '', `${kind} kodu: K7MPQ2RS`, 'Son kullanma: 12 Oca 14:00'];
+    // Tek satırlık kutu satır sonunu boşluğa çevirir ya da siler.
+    for (const gap of ['\n', ' ', '']) assert.equal(readCode(lines.join(gap)), 'K7MPQ2RS');
+  }
+  // 12. sürümün gönderdiği davetler de geçer.
+  assert.equal(readCode('E-posta: ali.can@example.com\nDavet kodu: K7MPQ2RS\nUygulamayı açınca'), 'K7MPQ2RS');
+  assert.equal(spaced('K7MPQ2RS'), 'K7MP Q2RS');
+  for (const typed of ['k7mpq2rs', ' K7MP Q2RS ', 'K7MP-Q2RS', 'Davet kodu: k7mp q2rs']) {
+    assert.equal(readCode(typed), 'K7MPQ2RS');
+  }
+  for (const other of ['', 'K7M', 'K7MPQ2RS9', 'https://example.com', 'merhaba nasılsın']) {
+    assert.equal(readCode(other), null);
+  }
 });
 
 test('kayıp aletin en son görüldüğü an: görünmeden bırakılan sayılmaz', () => {

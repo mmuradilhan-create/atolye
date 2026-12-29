@@ -1,13 +1,16 @@
 import { CameraView, PermissionStatus, useCameraPermissions } from 'expo-camera';
+import { Image } from 'expo-image';
 import { router, useNavigation } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator, AppState, Linking, Platform, Pressable, StyleSheet, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { backend } from '@/lib/backend';
 import type { RawPhoto } from '@/lib/photo';
+import { SAMPLE_SHOT, samplePhoto, type SampleShot } from '@/lib/sample';
 import { color, space } from '@/theme';
 import { Button, Empty, Icon, Loading, Page, T } from './ui';
 
@@ -15,27 +18,18 @@ import { Button, Empty, Icon, Loading, Page, T } from './ui';
  * iPhone'da saatin ve pilin rengini StatusBar değil ekranın kendi ayarı belirler; verilmezse siyah
  * zeminde kaybolurlar. Kamera kapanınca geri alınır: bırakma onayı aynı ekranda, açık zeminde açılır.
  */
-function useLightStatusBar(on: boolean) {
+export function useLightStatusBar() {
   const navigation = useNavigation();
   useEffect(() => {
-    if (!on || Platform.OS !== 'ios') return;
+    if (Platform.OS !== 'ios') return;
     navigation.setOptions({ statusBarStyle: 'light' });
     return () => navigation.setOptions({ statusBarStyle: 'auto' });
-  }, [on, navigation]);
+  }, [navigation]);
 }
 
-/** Tam ekran kamera. Galeriden seçim bilerek yok: fotoğraf o anın kaydı olmalı. */
-export function Camera({ hint, onPhoto }: { hint: string; onPhoto: (photo: RawPhoto) => void }) {
-  const insets = useSafeAreaInsets();
+/** Kamera izni yoksa ister, verilince içindekini gösterir. why: kameranın ne işe yarayacağı. */
+export function CameraGate({ why, children }: { why: string; children: ReactNode }) {
   const [permission, ask, check] = useCameraPermissions();
-  const camera = useRef<CameraView>(null);
-  const [area, setArea] = useState({ width: 0, height: 0 });
-  const [ready, setReady] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [torch, setTorch] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useLightStatusBar(!!permission?.granted);
   // İlk girişte telefonun izin sorusu kendiliğinden çıkar.
   const undecided = permission?.status === PermissionStatus.UNDETERMINED;
   useEffect(() => { if (undecided) void ask(); }, [undecided, ask]);
@@ -46,30 +40,54 @@ export function Camera({ hint, onPhoto }: { hint: string; onPhoto: (photo: RawPh
   }, [check]);
 
   if (!permission) return <Page noHeader><Loading /></Page>;
-  if (!permission.granted) {
-    return (
-      <Page noHeader footer={
-        <>
-          {permission.canAskAgain
-            ? <Button label="Kameraya izin ver" icon="camera" onPress={ask} />
-            : <Button label="Ayarları aç" icon="cog" onPress={() => Linking.openSettings()} />}
-          <Button kind="plain" label="Vazgeç" onPress={() => router.back()} />
-        </>
-      }>
-        <Empty icon="camera-off" title="Kamera izni gerekiyor"
-          text={permission.canAskAgain
-            ? 'Aletleri kaydetmek için fotoğraf çekmen lazım. Uygulama kamerayı yalnızca bu ekranda kullanır.'
-            : 'Aletleri kaydetmek için fotoğraf çekmen lazım. Ayarları aç, Kamera iznini ver ve buraya dön.'} />
-      </Page>
-    );
-  }
+  if (permission.granted) return children;
+  return (
+    <Page noHeader footer={
+      <>
+        {permission.canAskAgain
+          ? <Button label="Kameraya izin ver" icon="camera" onPress={ask} />
+          : <Button label="Ayarları aç" icon="cog" onPress={() => Linking.openSettings()} />}
+        <Button kind="plain" label="Vazgeç" onPress={() => router.back()} />
+      </>
+    }>
+      <Empty icon="camera-off" title="Kamera izni gerekiyor"
+        text={`${why} ${permission.canAskAgain ? 'Uygulama kamerayı yalnızca bu ekranda kullanır.'
+          : 'Ayarları aç, Kamera iznini ver ve buraya dön.'}`} />
+    </Page>
+  );
+}
+
+type CameraProps = {
+  hint: string; onPhoto: (photo: RawPhoto) => void;
+  /** Örnek atölyede kamera yerine gösterilecek çizim. */
+  sample: SampleShot;
+};
+
+/** Tam ekran kamera. Galeriden seçim bilerek yok: fotoğraf o anın kaydı olmalı. */
+export function Camera(props: CameraProps) {
+  if (backend.demo) return <Viewfinder {...props} />;
+  return (
+    <CameraGate why="Aletleri kaydetmek için fotoğraf çekmen lazım."><Viewfinder {...props} /></CameraGate>
+  );
+}
+
+function Viewfinder({ hint, onPhoto, sample }: CameraProps) {
+  const insets = useSafeAreaInsets();
+  useLightStatusBar();
+  const camera = useRef<CameraView>(null);
+  const [area, setArea] = useState({ width: 0, height: 0 });
+  const [ready, setReady] = useState(backend.demo);
+  const [busy, setBusy] = useState(false);
+  const [torch, setTorch] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const shoot = async () => {
-    if (!camera.current || busy) return;
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      const shot = await camera.current.takePictureAsync({ quality: 0.9, exif: false });
+      if (backend.demo) return onPhoto(await samplePhoto(sample));
+      const shot = await camera.current!.takePictureAsync({ quality: 0.9, exif: false });
       onPhoto({ uri: shot.uri, width: shot.width, height: shot.height });
     } catch (e) {
       console.warn('Fotoğraf çekilemedi', e);
@@ -88,11 +106,16 @@ export function Camera({ hint, onPhoto }: { hint: string; onPhoto: (photo: RawPh
       <View style={styles.area} onLayout={(e) => setArea(e.nativeEvent.layout)}>
         {width > 0 && (
           <View style={{ width, height: (width * 4) / 3 }}>
-            <CameraView
-              ref={camera} style={StyleSheet.absoluteFill} facing="back" enableTorch={torch}
-              onCameraReady={() => setReady(true)}
-              onMountError={() => setError('Kamera açılamadı. Başka bir uygulama kullanıyor olabilir.')}
-            />
+            {backend.demo ? (
+              <Image source={SAMPLE_SHOT[sample]} style={StyleSheet.absoluteFill} contentFit="cover"
+                accessibilityLabel="Örnek fotoğraf" />
+            ) : (
+              <CameraView
+                ref={camera} style={StyleSheet.absoluteFill} facing="back" enableTorch={torch}
+                onCameraReady={() => setReady(true)}
+                onMountError={() => setError('Kamera açılamadı. Başka bir uygulama kullanıyor olabilir.')}
+              />
+            )}
           </View>
         )}
       </View>
@@ -114,16 +137,18 @@ export function Camera({ hint, onPhoto }: { hint: string; onPhoto: (photo: RawPh
               {busy && <ActivityIndicator size="large" color={color.onYellow} />}
             </View>
           </Pressable>
-          <Side icon={torch ? 'flashlight' : 'flashlight-off'} text={torch ? 'Işık açık' : 'Işık'}
-            label={torch ? 'Işığı kapat' : 'Işığı aç'} on={torch} onPress={() => setTorch((t) => !t)} />
+          {backend.demo ? <View style={styles.side} /> : (
+            <Side icon={torch ? 'flashlight' : 'flashlight-off'} text={torch ? 'Işık açık' : 'Işık'}
+              label={torch ? 'Işığı kapat' : 'Işığı aç'} on={torch} onPress={() => setTorch((t) => !t)} />
+          )}
         </View>
       </View>
     </View>
   );
 }
 
-/** Çekim düğmesinin iki yanındaki düğme; tek elle, başparmakla erişilir. */
-function Side({ icon, text, label, on = false, onPress }: {
+/** Kameranın altındaki yuvarlak düğme; tek elle, başparmakla erişilir. */
+export function Side({ icon, text, label, on = false, onPress }: {
   icon: Parameters<typeof Icon>[0]['name']; text: string; label: string; on?: boolean;
   onPress: () => void;
 }) {

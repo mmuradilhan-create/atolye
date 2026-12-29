@@ -22,6 +22,7 @@ async function load(): Promise<Job[]> {
 
 /** Büyütünce açılan tam boy fotoğrafları sıraya koyar. Arkada yüklenirler, kişi beklemez. */
 export async function keepFull(raw: RawPhoto, parts: { path: string; box: Box | null }[]) {
+  if (backend.demo) return;
   (await load()).push(...parts.map((part) => ({ raw, ...part })));
   void remember();
   await sendFullPhotos();
@@ -32,7 +33,7 @@ export async function keepFull(raw: RawPhoto, parts: { path: string; box: Box | 
  * açılınca sürer. Başka nedenle yüklenemeyen atlanır; onun yerine büyütünce küçük hali görünür.
  */
 export async function sendFullPhotos() {
-  if (sending) return;
+  if (sending || backend.demo) return;
   sending = true;
   try {
     const list = await load();
