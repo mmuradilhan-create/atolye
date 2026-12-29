@@ -51,10 +51,24 @@ type Work = {
   /** Yüklenenlerin depodaki yeri; kaydetme yarıda kalırsa ikinci denemede baştan yüklenmez. */
   paths: Map<Photo, string>;
   recognitionId: string | null;
-  saving: Promise<void> | null;
-};
-const newWork = (raw: RawPhoto | null = null): Work =>
-  ({ raw, photo: null, crops: new Map(), paths: new Map(), recognitionId: null, saving: null });
+} & Saving;
+/** asked: süren kaydın içeriği. */
+type Saving = { saving: Promise<void> | null; asked: string };
+const newWork = (raw: RawPhoto | null = null): Work => ({
+  raw, photo: null, crops: new Map(), paths: new Map(), recognitionId: null, saving: null, asked: '',
+});
+
+/**
+ * Kaydederken geri dönüp yeniden Kaydet'e basılırsa aletler iki kez alınmaz. Liste bu arada
+ * değiştiyse öncekinin sonucu beklenir; o kaydedildiyse değişiklik kaydedilmiş gibi gösterilmez.
+ */
+export async function saveOnce(work: Saving, asked: string, start: () => Promise<void>) {
+  if (work.saving && work.asked !== asked
+    && await work.saving.then(() => true, () => false)) throw new AppError('already_saved');
+  work.asked = asked;
+  work.saving ??= start().finally(() => { work.saving = null; });
+  await work.saving;
+}
 
 async function send(work: Work, planned: PlannedItem[], dueAt: Date) {
   if (!work.raw) throw new AppError('photo_missing');
@@ -176,7 +190,7 @@ export function DraftProvider({ children }: { children: ReactNode }) {
 
   const update = useCallback((key: string, change: Partial<DraftItem>) => {
     setRemoved(null);
-    setItems((list) => list.map((i) => (i.key === key ? { ...i, ...change } : i)));
+    setItems((list) => list.map((i) => (i.key === key ? { ...i, sent: null, ...change } : i)));
   }, []);
 
   const remove = useCallback((key: string) => {
@@ -195,9 +209,19 @@ export function DraftProvider({ children }: { children: ReactNode }) {
 
   const save = useCallback(async (planned: PlannedItem[], dueAt: Date) => {
     const current = work.current;
-    // Kaydederken geri dönüp yeniden Kaydet'e basılırsa aletler iki kez alınmasın.
-    current.saving ??= send(current, planned, dueAt).finally(() => { current.saving = null; });
-    await current.saving;
+    const asked = JSON.stringify([dueAt, planned.map((p) => [p.item.key, toTakeItem(p, null)])]);
+    // Cevap gelmezse alet yenilenen listede "üstünde" görünür ve yeniden sorulurdu; giden seçim durur.
+    setItems((list) => list.map((i) => {
+      const p = planned.find(({ item }) => item.key === i.key);
+      return p ? { ...i, typeId: p.item.typeId, sent: p.selected } : i;
+    }));
+    try {
+      await saveOnce(current, asked, () => send(current, planned, dueAt));
+    } catch (e) {
+      const error = toAppError(e);
+      if (error.code !== 'offline') setItems((list) => list.map((i) => ({ ...i, sent: null })));
+      throw error;
+    }
     if (work.current !== current) return;
     work.current = newWork();
     setItems([]);

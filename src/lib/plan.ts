@@ -22,6 +22,8 @@ export type DraftItem = {
   box: Box | null;
   /** Kullanıcının açıkça seçtiği; null ise uygulama önerir. */
   choice: Choice | null;
+  /** Kaydet'e basılınca giden seçim. Cevap gelmediyse kayıt olmuş olabilir, yeniden basınca aynısı gider. */
+  sent?: Choice | null;
 };
 
 export type Option = { choice: Choice; unit: ToolUnit | null };
@@ -102,6 +104,12 @@ export function planItems(items: DraftItem[], types: ToolType[], myId: string): 
   const transferred = new Set<string>();
 
   return items.map((drafted) => {
+    if (drafted.sent) {
+      return {
+        item: drafted, options: [{ choice: drafted.sent, unit: null }], selected: drafted.sent,
+        available: 0, mine: 0, nameMissing: false,
+      };
+    }
     // Tanıma bittiğinde liste gelmemiş veya eskiydiyse alet kayıtsız görünür; adına yeniden bakılır.
     const type = types.find((t) => t.typeId === drafted.typeId)
       ?? findType(drafted.name, drafted.size, types);

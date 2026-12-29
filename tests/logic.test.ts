@@ -1,6 +1,6 @@
 // Ekranlardan bağımsız kurallar. Çalıştırma: npm test
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { mock, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -72,12 +72,15 @@ const FAKES: Record<string, string> = {
   './photo': 'export const fullPhoto = async (raw) => raw;',
   '@react-native-async-storage/async-storage': 'export default storage;',
   './session': 'export const useMe = () => ({});',
+  'expo-crypto': 'export const randomUUID = () => crypto.randomUUID();',
+  '@/lib/photo': 'export const normalizePhoto = async (p) => p, cropPhotos = async () => [];',
 };
 registerHooks({
   resolve(name, context, next) {
     if (Object.hasOwn(FAKES, name)) return { url: `sahte:${name}`, shortCircuit: true };
     const local = name.startsWith('@/') ? new URL(`../src/${name.slice(2)}`, import.meta.url).href : name;
-    return next(/^(file:|\.)/.test(local) && !/\.\w+$/.test(local) ? `${local}.ts` : local, context);
+    const full = /^(file:|\.)/.test(local) && !/\.\w+$/.test(local) ? new URL(`${local}.ts`, context.parentURL) : null;
+    return next(!full ? local : existsSync(full) ? full.href : `${full.href}x`, context);
   },
   load(url, context, next) {
     const source = url.startsWith('sahte:') ? FAKES[url.slice(6)]
@@ -89,6 +92,7 @@ registerHooks({
 });
 const { allowExactReminders, clearReminders, syncReminders } = await import('../src/lib/reminders.ts');
 const { refresher } = await import('../src/state/tools.tsx');
+const { saveOnce } = await import('../src/state/draft.tsx');
 const { keepFull, sendFullPhotos } = await import('../src/lib/full-photos.ts');
 
 let n = 0;
@@ -224,6 +228,47 @@ test('liste geç gelirse kayıtlı alet yeni sanılmaz', () => {
   assert.deepEqual(toTakeItem(p, null), { kind: 'existing', typeId: 'a', photoPath: null });
   // Hepsi başkasındaysa sessizce ikincisi açılmaz, sorulur.
   assert.equal(plan([late], [{ ...units[0], status: 'out', holderId: 'ali' }])[0].selected, null);
+});
+
+test('cevabı gelmeyen kayıt yeniden denenince soru sormadan aynısı gider', () => {
+  // Kayıt sunucuya ulaşmış, cevabı gelmemiş: yenilenen listede alet artık onda.
+  const pense = unit('pense', 'available');
+  const [first] = plan([item('pense')], [pense]);
+  const sent = { ...first.item, sent: first.selected };
+  const taken = [{ ...pense, status: 'out' as const, holderId: 'ben' }];
+  const [again] = plan([sent], taken);
+  assert.deepEqual(toTakeItem(again, 'x.jpg'), toTakeItem(first, 'x.jpg'));
+  const [fresh] = plan([item(null, { name: 'Gönye' })], []);
+  const [added] = plan([{ ...fresh.item, sent: fresh.selected }], [{ ...taken[0], name: 'Gönye' }]);
+  assert.deepEqual(toTakeItem(added, null), toTakeItem(fresh, null));
+  // Değiştirilen alet yeniden planlanır.
+  assert.equal(plan([{ ...sent, sent: null }], taken)[0].selected, null);
+});
+
+test('kayıt sürerken ikinci basış ikinci kayıt açmaz, değişen liste kaydedilmiş gibi görünmez', async () => {
+  const work = { saving: null, asked: '' };
+  const answers: ((ok: boolean) => void)[] = [];
+  const send = () => new Promise<void>((resolve, reject) =>
+    answers.push((ok) => (ok ? resolve() : reject(new Error('koptu')))));
+  const code = (e: { code?: string }) => assert.equal(e.code, 'already_saved') ?? true;
+
+  const both = [saveOnce(work, '2 alet', send), saveOnce(work, '2 alet', send)];
+  const more = saveOnce(work, '3 alet', send);
+  assert.equal(answers.length, 1);
+  answers[0](true);
+  await Promise.all(both);
+  await assert.rejects(more, code);
+  assert.equal(answers.length, 1);
+
+  // İlki olmadıysa değişen liste gider.
+  const failed = assert.rejects(saveOnce(work, '2 alet', send), /koptu/);
+  const next = saveOnce(work, '3 alet', send);
+  answers[1](false);
+  await failed;
+  await later();
+  assert.equal(answers.length, 3);
+  answers[2](true);
+  await next;
 });
 
 test('geçersiz kalan seçim unutulur', () => {
