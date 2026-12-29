@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient, FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
+import {
+  createClient, FunctionsHttpError, isAuthRetryableFetchError, type SupabaseClient,
+} from '@supabase/supabase-js';
 import { randomUUID } from 'expo-crypto';
 import { AppState, Platform } from 'react-native';
 
@@ -9,6 +11,7 @@ import type {
   Box, Checked, CodeOwner, EventKind, Me, Ownership, Photo, PhotoUsage, Profile, Role, ShoppingItem, Summary,
   SummaryTool, TakeItem, ToolEvent, ToolStatus, ToolUnit,
 } from '../types';
+import { guardFetch } from './net';
 import type { Backend, NewWorkshop, Recognition, ReturnCheck, ReturnInput, TakeInput } from './types';
 
 const BUCKET = 'photos';
@@ -82,18 +85,20 @@ export class SupabaseBackend implements Backend {
   readonly demo = false;
   readonly installUrl: string;
   private readonly db: SupabaseClient;
+  /** Oturumun telefondaki adı. supabase-js'in kendi verdiği addır; değişirse herkes yeniden giriş yapar. */
+  private readonly sessionKey: string;
   private readonly urls = new Map<string, { url: Promise<string>; until: number }>();
   private queue: { path: string; resolve: (u: string) => void; reject: (e: unknown) => void }[] = [];
 
   constructor(url: string, key: string) {
     this.installUrl = `${url}/functions/v1/install`;
+    this.sessionKey = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
     this.db = createClient(url, key, {
+      global: { fetch: guardFetch(key, () => this.forgetFailure()) },
       auth: {
-        storage: AsyncStorage, persistSession: true, autoRefreshToken: true,
+        storage: AsyncStorage, storageKey: this.sessionKey, persistSession: true, autoRefreshToken: true,
         detectSessionInUrl: false,
       },
-      // Android'de kopuk bağlantıdaki istek kendiliğinden bitmez, düğme sonsuza dek dönerdi.
-      db: { timeout: 20_000 },
     });
     if (Platform.OS !== 'web') {
       // Uygulama arka plandayken oturum yenileme durur; öne gelince sürdür.
@@ -105,9 +110,35 @@ export class SupabaseBackend implements Backend {
   }
 
   onSession(listener: (userId: string | null) => void) {
-    const { data } = this.db.auth.onAuthStateChange((_event, session) =>
-      listener(session?.user.id ?? null));
-    return () => data.subscription.unsubscribe();
+    let live = true;
+    const { data } = this.db.auth.onAuthStateChange((event, session) => {
+      if (session || event !== 'INITIAL_SESSION') return listener(session?.user.id ?? null);
+      // Süresi dolan oturum bağlantı yokken yenilenemez ve buraya boş gelir, ama telefonda durur.
+      // Giriş ekranı açılırsa kişi hesabından çıkarıldığını sanır.
+      void this.storedUser().then((id) => { if (live) listener(id); });
+    });
+    return () => { live = false; data.subscription.unsubscribe(); };
+  }
+
+  private async storedUser(): Promise<string | null> {
+    try {
+      return JSON.parse(await AsyncStorage.getItem(this.sessionKey) ?? 'null')?.user?.id ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** auth-js başarısız yenilemeyi 1 dakika saklar; bağlantı gelince "Tekrar dene" hemen işlesin. */
+  private forgetFailure() {
+    Object.assign(this.db.auth, { lastRefreshFailure: null });
+  }
+
+  /** Oturum yenilenemediyse "giriş yok" değil "ulaşılamadı" der. */
+  private async session() {
+    const { data, error } = await this.db.auth.getSession();
+    if (!error) return data.session;
+    this.forgetFailure();
+    throw isAuthRetryableFetchError(error) ? new AppError('offline', error) : toAppError(error);
   }
 
   async signIn(email: string, password: string) {
@@ -172,18 +203,16 @@ export class SupabaseBackend implements Backend {
   }
 
   async profile(userId: string): Promise<Me> {
-    const [row, { data }] = await Promise.all([
-      run(this.db.from('profiles')
-        .select('id, full_name, role, active, is_admin, workshop:workshops(name)').eq('id', userId)
-        .returns<ProfileRow[]>().maybeSingle()),
-      this.db.auth.getSession(),
-    ]);
+    const session = await this.session();
+    const row = await run(this.db.from('profiles')
+      .select('id, full_name, role, active, is_admin, workshop:workshops(name)').eq('id', userId)
+      .returns<ProfileRow[]>().maybeSingle());
     if (!row) throw new AppError('not_member');
     return {
       ...toProfile(row),
       // Hesabı kapatılan kişi atölyeyi göremez, kendi kaydını görür.
       workshop: row.workshop?.name ?? '',
-      codeOnly: !!data.session?.user.email?.endsWith(NO_EMAIL),
+      codeOnly: !!session?.user.email?.endsWith(NO_EMAIL),
     };
   }
 
@@ -243,8 +272,7 @@ export class SupabaseBackend implements Backend {
   }
 
   async uploadPhoto(photo: Photo) {
-    const { data } = await this.db.auth.getSession();
-    const userId = data.session?.user.id;
+    const userId = (await this.session())?.user.id;
     if (!userId) throw new AppError('not_member');
     const path = `${userId}/${new Date().toISOString().slice(0, 7)}/${randomUUID()}.jpg`;
     await this.store(path, photo);

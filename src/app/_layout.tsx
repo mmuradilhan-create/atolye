@@ -1,14 +1,21 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Button, Loading, Notice, Page } from '@/components/ui';
+import { AppError } from '@/lib/errors';
 import { DraftProvider } from '@/state/draft';
 import { SessionProvider, useSession } from '@/state/session';
 import { ToolsProvider } from '@/state/tools';
 import { color } from '@/theme';
+
+const OFFLINE = new AppError('offline').message;
+const RETRY_MS = 10_000;
+/** Dönen çark bu kadar sürerse ne beklendiği yazılır. */
+const SLOW_MS = 5_000;
 
 export default function RootLayout() {
   return (
@@ -28,20 +35,52 @@ export default function RootLayout() {
 /** Oturum belli olana kadar bekletir; içerideyse alet verisini yükler. */
 function Gate({ children }: { children: ReactNode }) {
   const { me, error, refresh, signOut } = useSession();
-  if (error) {
+  const offline = error === OFFLINE;
+  // Bir kez ulaşılamadıysa uyarı, sonuç belli olana kadar kalır; her denemede kaybolup dönmez.
+  const [lost, setLost] = useState(false);
+  if (offline && !lost) setLost(true);
+  if (lost && !offline && (error || me !== undefined)) setLost(false);
+
+  useEffect(() => {
+    if (!offline) return;
+    const timer = setTimeout(refresh, RETRY_MS);
+    const watch = AppState.addEventListener('change', (state) => { if (state === 'active') refresh(); });
+    return () => { clearTimeout(timer); watch.remove(); };
+  }, [offline, refresh]);
+
+  if (lost && me === undefined) {
+    // Çıkış burada önerilmez: kodla giren kişi yeniden girmek için yeni kod istemek zorunda kalırdı.
+    return (
+      <Page noHeader>
+        <Notice tone="error" action="Tekrar dene" onAction={refresh}
+          text="Sunucuya ulaşılamadı. İnternet bağlantını kontrol et. Bağlantı gelince uygulama kendiliğinden açılır." />
+        {!offline && <Loading text="Yeniden deneniyor" />}
+      </Page>
+    );
+  }
+  if (error && !offline) {
     return (
       <Page noHeader footer={<Button kind="plain" label="Çıkış yap" onPress={signOut} />}>
         <Notice tone="error" text={error} action="Tekrar dene" onAction={refresh} />
       </Page>
     );
   }
-  if (me === undefined) return <Page noHeader><Loading /></Page>;
+  if (me === undefined) return <Page noHeader><Opening /></Page>;
   if (me === null) return children;
   return (
     <ToolsProvider key={me.id}>
       <DraftProvider>{children}</DraftProvider>
     </ToolsProvider>
   );
+}
+
+function Opening() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return <Loading text={slow ? 'Sunucuya bağlanılıyor. İnternet yavaşsa biraz sürebilir.' : undefined} />;
 }
 
 function Screens() {
