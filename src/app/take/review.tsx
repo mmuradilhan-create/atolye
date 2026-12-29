@@ -65,14 +65,24 @@ function Items({ photo }: { photo: RawPhoto }) {
   };
   const marks = planned.flatMap(({ item: { key, box }, selected }) =>
     (box ? [{ key, box, waiting: !selected }] : [])).map((m, i) => ({ ...m, no: i + 1 }));
-  const picture = <NumberedPhoto photo={photo} marks={marks} />;
   const addButton = (
-    <Button kind={error?.retry ? 'plain' : 'primary'} icon="plus" label="Alet ekle"
-      style={{ flex: 1 }} onPress={() => setEditing(add())} />
+    <Button kind={items.length > 0 || error?.retry ? 'plain' : 'primary'} icon="plus" label="Alet ekle"
+      style={styles.half} onPress={() => setEditing(add())} />
   );
   const retake = (
-    <Button kind="plain" icon="camera-retake-outline" label="Yeniden çek" style={{ flex: 1 }}
+    <Button kind="plain" icon="camera-retake-outline" label="Yeniden çek" style={styles.half}
       onPress={() => router.navigate('/take/camera')} />
+  );
+  const picture = (
+    <>
+      <NumberedPhoto photo={photo} marks={marks} />
+      {status === 'ready' && items.length > 0 && (
+        <View style={{ gap: space.s }}>
+          <T v="small">{marks.length > 0 ? 'Numarasız alet kaldıysa ekle.' : 'Eksik alet varsa ekle.'}</T>
+          <View style={styles.pair}>{addButton}{retake}</View>
+        </View>
+      )}
+    </>
   );
 
   return (
@@ -80,8 +90,8 @@ function Items({ photo }: { photo: RawPhoto }) {
       <>
         <Notice text="Aletler henüz kaydedilmedi. Çıkarsan bu liste silinir." />
         <View style={styles.pair}>
-          <Button kind="danger" label="Çık" style={{ flex: 1 }} onPress={leave.go} />
-          <Button label="Burada kal" style={{ flex: 1 }} onPress={() => setLeave(null)} />
+          <Button kind="danger" label="Çık" style={styles.half} onPress={leave.go} />
+          <Button label="Burada kal" style={styles.half} onPress={() => setLeave(null)} />
         </View>
       </>
     ) : status !== 'ready' ? (
@@ -114,33 +124,21 @@ function Items({ photo }: { photo: RawPhoto }) {
         )}
       </>
     )}>
+      {status === 'ready' && error && items.length === 0 && <Notice text={error.text} />}
       {!top?.round && picture}
       {status !== 'ready' ? (
         <Loading text={slow ? 'Biraz uzadı, hâlâ bakılıyor' : 'Aletler tanınıyor, birkaç saniye sürer'} />
-      ) : (
-        <>
-          {error && items.length === 0 && <Notice text={error.text} />}
-          {items.length > 0 && (
-            <View style={styles.missed}>
-              <T v="small" style={{ flex: 1 }}>
-                {marks.length > 0 ? 'Numarasız alet kaldıysa ekle.' : 'Eksik alet varsa ekle.'}
-              </T>
-              <Button kind="plain" icon="plus" label="Alet ekle" onPress={() => setEditing(add())} />
-            </View>
-          )}
-          {shown.map((p) => (
-            <DraftCard key={p.item.key} planned={p} types={types} editing={editing === p.item.key}
-              no={marks.find((m) => m.key === p.item.key)?.no} onEdit={(on) => setEditing(on ? p.item.key : null)} />
-          ))}
-          {items.length > 0 && <View style={styles.pair}>{retake}</View>}
-        </>
-      )}
+      ) : shown.map((p) => (
+        <DraftCard key={p.item.key} planned={p} types={types} editing={editing === p.item.key}
+          no={marks.find((m) => m.key === p.item.key)?.no} onEdit={(on) => setEditing(on ? p.item.key : null)} />
+      ))}
       {!!top?.round && picture}
     </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  pair: { flexDirection: 'row', gap: space.s },
-  missed: { flexDirection: 'row', alignItems: 'center', gap: space.m },
+  // Yazı büyükse veya ekran darsa düğmeler alt alta geçer, yazıları bölünmez.
+  pair: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
+  half: { flexGrow: 1, paddingHorizontal: space.s },
 });

@@ -1,25 +1,28 @@
 import { Image } from 'expo-image';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import type { RawPhoto } from '@/lib/photo';
 import type { Box } from '@/lib/types';
-import { color, radius } from '@/theme';
+import { color, MAX_WIDTH, radius, space } from '@/theme';
 import { T } from './ui';
 
-/** Dik fotoğraf bundan uzun durmaz; altındaki ilk alet de ekranda kalsın. */
+/** Dik fotoğraf bundan uzun durmaz, kısa ekranda daha da kısalır; altındaki ilk alet de ekranda kalsın. */
 const NARROWEST = 0.96;
+const TALLEST = 0.42;
 
 export type Mark = { key: string; no: number; box: Box; waiting: boolean };
 
 /** Alırken çekilen fotoğraf: tanınan aletler numaralı. Numarasız kalan alet hemen göze çarpar. */
 export function NumberedPhoto({ photo, marks }: { photo: RawPhoto; marks: Mark[] }) {
   const ratio = photo.width / photo.height;
+  const { width, height } = useWindowDimensions();
+  const narrowest = Math.max(NARROWEST, (Math.min(width, MAX_WIDTH) - 2 * space.l) / (height * TALLEST));
   const source = { uri: photo.uri };
   const label = marks.length > 0
     ? `Çektiğin fotoğraf, ${marks.length} alet numaralı` : 'Çektiğin fotoğraf';
   return (
-    <View style={[styles.frame, { aspectRatio: Math.max(ratio, NARROWEST) }]}>
-      {ratio < NARROWEST && (
+    <View style={[styles.frame, { aspectRatio: Math.max(ratio, narrowest) }]}>
+      {ratio < narrowest && (
         <Image source={source} style={styles.back} contentFit="cover" blurRadius={24} accessible={false} />
       )}
       <View style={{ height: '100%', aspectRatio: ratio }}>

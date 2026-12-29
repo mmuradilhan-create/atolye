@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import {
   findType, guesses, guessLabels, sameChoice, sizeMissing, splitSize, type Option, type PlannedItem,
@@ -18,6 +18,8 @@ export function DraftCard({ planned, types, editing, no, onEdit }: {
   no?: number;
 }) {
   const { update, remove } = useDraft();
+  // Çok büyük yazıda ad fotoğrafın yanına sığmaz, kelime ortasından bölünür; altına geçer.
+  const below = useWindowDimensions().fontScale >= 1.6;
   const { item, options, selected, available, mine, nameMissing } = planned;
   const type = types.find((t) => t.typeId === item.typeId);
   const title = !nameMissing ? fullName(item) : editing ? 'Yeni alet' : 'Adı yazılmadı';
@@ -56,12 +58,12 @@ export function DraftCard({ planned, types, editing, no, onEdit }: {
 
   return (
     <Card style={[{ gap: space.m }, !selected && !editing && styles.waiting]}>
-      <View style={styles.row}>
+      <View style={[styles.row, below && { flexWrap: 'wrap' }]}>
         <View>
           <ToolPhoto uri={item.cropUri} category={item.category} size={72} label={title} />
           {no && <View style={styles.no} accessible={false}><NumberBadge no={no} /></View>}
         </View>
-        <Pressable style={{ flex: 1, gap: 2 }} accessibilityRole="button"
+        <Pressable style={[styles.name, below && { flexBasis: '100%' }]} accessibilityRole="button"
           accessibilityLabel={`${title}, ${shown && status ? `${status.text}, ` : ''}düzelt`}
           onPress={() => (editing ? close() : onEdit(true))}>
           <T v="strong">{title}</T>
@@ -69,7 +71,7 @@ export function DraftCard({ planned, types, editing, no, onEdit }: {
           {!editing && <T v="small" tint={color.green} style={{ fontWeight: '700' }}>Düzelt</T>}
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`${title}, çıkar`}
-          onPress={() => remove(item.key)} style={styles.remove}>
+          onPress={() => remove(item.key)} style={[styles.remove, below && styles.corner]}>
           <Icon name="close" tint={color.quiet} />
         </Pressable>
       </View>
@@ -164,6 +166,8 @@ const styles = StyleSheet.create({
   waiting: { borderWidth: 2, borderColor: color.yellow },
   row: { flexDirection: 'row', gap: space.m, alignItems: 'center' },
   remove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start' },
+  corner: { position: 'absolute', top: 0, right: 0 },
+  name: { flex: 1, minHeight: 44, justifyContent: 'center', gap: 2 },
   no: { position: 'absolute', top: -10, left: -10 },
   guess: { flexGrow: 1, minWidth: 88 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
