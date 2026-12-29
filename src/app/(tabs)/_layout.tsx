@@ -8,8 +8,11 @@ import { color } from '@/theme';
 
 /** Telefonun yazısı çok büyütülse de üç sekmenin adı yan yana sığsın. */
 const MAX_LABEL_SCALE = 1.5;
-/** iPhone'da başlık çubuğu 44 birimdir ve büyümez; daha büyük yazı ortasından kesilirdi. */
-const MAX_TITLE_SCALE = 1.4;
+/**
+ * iPhone'da başlık çubuğu 44 birimdir ve büyümez; daha büyük yazı ortasından kesilirdi. Dar ekranda da
+ * Yönetim başlığı yanındaki Kişiler düğmesine değerdi.
+ */
+const MAX_TITLE_SCALE = 1.3;
 
 export default function TabsLayout() {
   const me = useMe();
