@@ -22,8 +22,6 @@ import { color, space } from '@/theme';
 const SHOWN = 2;
 /** Gecikeni olmayanların önce bu kadarı görünür; kayıplar ve alınacaklar çok aşağıda kalmasın. */
 const PEOPLE_SHOWN = 5;
-/** Dışarıda bu kadar veya daha az alet varken herkesin aletleri dokunmadan görünür. */
-const FEW_OUT = 5;
 /** Özet satırındaki dönem; Özet ekranı da bununla açılır. */
 const SUMMARY_DAYS = 30;
 /** Otomatik tanıma hakkının bu kadarı kullanılınca haber verilir. */
@@ -139,8 +137,7 @@ export default function Manager() {
         {others.length > 0 && (
           <Card style={styles.list}>
             {(allPeople || !hiddenPeople ? others : others.slice(0, PEOPLE_SHOWN)).map((list, i) => (
-              <Person key={list[0].holderId} list={list} nameOf={nameOf} line={i > 0}
-                open={out.length <= FEW_OUT} />
+              <Person key={list[0].holderId} list={list} nameOf={nameOf} line={i > 0} />
             ))}
             {hiddenPeople > 0 && (
               <MoreButton expanded={allPeople} label={`${hiddenPeople} kişi`}
@@ -354,9 +351,9 @@ function LatePerson({ list, nameOf }: PersonProps) {
 /**
  * Gecikeni olmayan kişi tek satırdır, dokununca aletleri açılır; kalabalık atölyede liste uzamasın.
  */
-function Person({ list, nameOf, line, open: startsOpen }: PersonProps & { line: boolean; open: boolean }) {
+function Person({ list, nameOf, line }: PersonProps & { line: boolean }) {
   const { name } = usePersonName(list[0]);
-  const [expanded, setExpanded] = useState(startsOpen);
+  const [expanded, setExpanded] = useState(false);
   const count = `${list.length} alet`;
   const next = when(list[0].dueAt);
   return (
