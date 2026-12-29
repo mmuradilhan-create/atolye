@@ -1,6 +1,6 @@
 // GET → uygulamanın indirme adresi. Davet mesajındaki bağlantı ve karekod hep aynı kalsın diye
 // var; yeni sürüm çıkınca yalnızca aşağıdaki adres değişir (README → Yeni sürüm).
-const APK = "https://expo.dev/artifacts/eas/mrGfU-C6ld04lC8oVdFwc0vSLv1rD0bQWR6QKOdP_kw.apk";
+const APK = "https://expo.dev/artifacts/eas/GE8yosBN92bnzKDyvxPR2iCB_ENWT_n6ayaMA3_wCxw.apk";
 // Mağazadan kurulan uygulamanın daveti buraya gelir (?magaza=1); mağaza APK dağıtmaya izin vermez.
 const PLAY = "https://play.google.com/store/apps/details?id=com.atolye.alettakip";
 // iPhone APK açamaz. Önce TestFlight'ın herkese açık bağlantısı, mağazaya girince App Store adresi yazılır.
