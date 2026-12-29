@@ -8,6 +8,11 @@ import { color, radius, shadow, space } from '@/theme';
 import { ToolPhoto } from './tool-photo';
 import { Icon, T } from './ui';
 
+/** Ekrandaki ad. "13 mm" satır sonunda ikiye bölünmez; uzun ölçü sığmayabilir, o bölünür. */
+export function shownName(t: { name: string; size: string | null }): string {
+  return fullName({ name: t.name, size: t.size && t.size.length <= 12 ? t.size.replace(/ /g, '\u00a0') : t.size });
+}
+
 export const URGENCY = { ok: color.quiet, soon: color.amber, late: color.red } as const;
 
 /** Ana ekranda, üstümdeki bir alet. */
@@ -23,7 +28,7 @@ export function LoanRow({ unit }: { unit: LoanedUnit }) {
     >
       <ToolPhoto path={unit.photoPath} category={unit.category} />
       <View style={{ flex: 1, gap: 2 }}>
-        <T v="strong">{name}</T>
+        <T v="strong">{shownName(unit)}</T>
         <View style={styles.due}>
           <T v={left.urgency === 'ok' ? 'body' : 'strong'} tint={URGENCY[left.urgency]}>
             {left.urgency !== 'ok' && (

@@ -6,13 +6,15 @@ import {
 import { useKeyboardState } from 'react-native-keyboard-controller';
 
 import { ToolPhoto } from '@/components/tool-photo';
-import { Button, Chip, DemoBanner, Empty, Icon, Loading, Notice, T } from '@/components/ui';
-import { URGENCY } from '@/components/unit-row';
+import {
+  Button, Chip, DemoBanner, Empty, Icon, Loading, Notice, T, type IconName,
+} from '@/components/ui';
+import { shownName, URGENCY } from '@/components/unit-row';
 import { backend } from '@/lib/backend';
 import { remaining, when } from '@/lib/dates';
 import {
-  countCategories, countFilters, fullName, inFilter, isLoaned, loaned, searchTypes, withoutSize,
-  type Filter,
+  countCategories, countFilters, foldText, fullName, inFilter, isLoaned, loaned, searchTypes,
+  withoutSize, type Filter,
 } from '@/lib/tools';
 import type { ToolType, ToolUnit } from '@/lib/types';
 import { useMe } from '@/state/session';
@@ -41,8 +43,10 @@ export default function Tools() {
     const exact = searchTypes(asked, types, true);
     // Alet ölçüsü yazılmadan kaydedilmiş olabilir: "13 anahtar" yoksa bütün anahtarlar.
     const rest = exact.length > 0 ? '' : withoutSize(asked);
-    return rest ? { matches: searchTypes(rest, types, true), noSize: true }
-      : { matches: exact, noSize: false };
+    // Adla bulunmayıp kişiyle bulunduysa o kişinin üstündekiler aranıyordur.
+    const person = exact.length > 0 && searchTypes(asked, types).length === 0 ? asked : null;
+    return rest ? { matches: searchTypes(rest, types, true), noSize: true, person }
+      : { matches: exact, noSize: false, person };
   }, [asked, types]);
 
   // Aranan alet seçili düğmenin altında yoksa sonuç boş görünmesin, seçim yok sayılsın.
@@ -83,7 +87,7 @@ export default function Tools() {
         )}
         renderItem={({ item }) => (
           <TypeCard type={item} open={open === item.typeId} meId={me.id} everyone={asked !== ''}
-            onToggle={setOpen} />
+            filter={activeFilter} person={result.person} onToggle={setOpen} />
         )}
         ListHeaderComponent={(
           <>
@@ -128,7 +132,6 @@ export default function Tools() {
   );
 }
 
-
 function SearchBox({ value, onChange }: { value: string; onChange: (text: string) => void }) {
   return (
     <View style={styles.searchArea}>
@@ -159,34 +162,54 @@ function Chips({ children }: { children: ReactNode }) {
 
 const go = (u: ToolUnit) => router.navigate({ pathname: '/tool/[id]', params: { id: u.toolId } });
 
-const TypeCard = memo(function TypeCard({ type, open, meId, everyone, onToggle }: {
+/** person: aramada yazılan söz; içinde kişinin adı geçiyordur ("Ahmet'te matkap"). */
+function isHeldBy(u: ToolUnit, person: string): boolean {
+  const holder = foldText(u.holderName ?? '');
+  return holder !== '' && person.split(/\s+/).some((word) => {
+    const name = foldText(word.split(/['’]/)[0]);
+    return name !== '' && holder.includes(name);
+  });
+}
+
+/** Aynı aletten çok varsa satır, seçili duruma ya da aranan kişiye uyanları anlatır. */
+const TypeCard = memo(function TypeCard({ type, open, meId, everyone, filter, person, onToggle }: {
   type: ToolType; open: boolean; meId: string; everyone: boolean;
+  filter: Filter | null; person: string | null;
   onToggle: (typeId: string | null) => void;
 }) {
-  const single = type.units.length === 1;
-  const lines = single ? [unitStatus(type.units[0], meId)] : typeStatus(type, meId, everyone);
+  const wanted = type.units.filter((u) =>
+    (!filter || inFilter(u, filter)) && (!person || isHeldBy(u, person)));
+  const units = wanted.length > 0 ? wanted : type.units;
+  const many = type.units.length > 1;
+  const single = units.length === 1;
+  const lines = !single ? typeStatus(units, type.units.length, meId, everyone)
+    : [...(many ? [numberLine(units[0])] : []), unitStatus(units[0], meId)];
   return (
     <View style={styles.card}>
       <Pressable accessibilityRole="button"
-        accessibilityLabel={[fullName(type), ...lines.map((l) => l.text)].join(', ')}
+        accessibilityLabel={[fullName(type), ...lines.map(spoken)].join(', ')}
         accessibilityState={single ? undefined : { expanded: open }}
-        onPress={() => (single ? go(type.units[0]) : onToggle(open ? null : type.typeId))}
+        onPress={() => (single ? go(units[0]) : onToggle(open ? null : type.typeId))}
         style={({ pressed }) => [styles.row, pressed && { opacity: 0.8 }]}>
-        <ToolPhoto path={type.photoPath} category={type.category} size={56} />
+        <ToolPhoto category={type.category}
+          path={(single ? units[0].photoPath : null) ?? type.photoPath} />
         <View style={{ flex: 1 }}>
-          <T v="strong">{fullName(type)}</T>
-          {(open ? lines.slice(0, 1) : lines).map((l) => <Line key={l.key} line={l} />)}
+          <T v="strong">{shownName(type)}</T>
+          {(open && !single ? lines.slice(0, 1) : lines).map((l) => <Line key={l.key} line={l} />)}
         </View>
         <Icon name={single ? 'chevron-right' : open ? 'chevron-up' : 'chevron-down'} tint={color.quiet} />
       </Pressable>
-      {open && !single && type.units.map((u) => {
+      {open && !single && units.map((u) => {
         const line = unitStatus(u, meId);
         return (
           <Pressable key={u.toolId} accessibilityRole="button"
-            accessibilityLabel={`Numara ${u.unitNo}, ${line.text}`} onPress={() => go(u)}
+            accessibilityLabel={`Numara ${u.unitNo}, ${spoken(line)}`} onPress={() => go(u)}
             style={({ pressed }) => [styles.unit, pressed && { opacity: 0.7 }]}>
-            <T v="strong" style={{ minWidth: 28 }}>{u.unitNo}</T>
-            <View style={{ flex: 1 }}><Line line={line} /></View>
+            <ToolPhoto path={u.photoPath} category={u.category} size={44} />
+            <View style={{ flex: 1 }}>
+              <T v="small" style={{ fontWeight: '600' }}>{`Numara ${u.unitNo}`}</T>
+              <Line line={line} />
+            </View>
             <Icon name="chevron-right" size={20} tint={color.quiet} />
           </Pressable>
         );
@@ -195,45 +218,73 @@ const TypeCard = memo(function TypeCard({ type, open, meId, everyone, onToggle }
   );
 });
 
-type StatusLine = { key: string; text: string; tint: string; late?: boolean };
+/** back: dönüş zamanı. Satıra sığmazsa kişinin adından sonra bölünür. */
+type StatusLine = {
+  key: string; text: string; back?: string; tint: string; icon?: IconName; late?: boolean;
+};
 
-function Line({ line: { text, tint, late } }: { line: StatusLine }) {
-  return <T v="small" tint={tint} style={late && { fontWeight: '700' }}>{text}</T>;
+const spoken = ({ text, back }: StatusLine) => (back ? `${text}, ${back}` : text);
+
+function Line({ line: { text, back, tint, icon, late } }: { line: StatusLine }) {
+  const style = { flexShrink: 1, fontWeight: late ? '700' : undefined } as const;
+  return (
+    <View style={styles.line}>
+      {icon && <View style={styles.lineIcon}><Icon name={icon} size={16} tint={tint} /></View>}
+      <View style={styles.lineText}>
+        <T v="small" tint={tint} style={style}>{back ? `${text},` : text}</T>
+        {back && <T v="small" tint={tint} style={style}>{back}</T>}
+      </View>
+    </View>
+  );
 }
 
+const numberLine = (u: ToolUnit): StatusLine => ({
+  key: 'no', text: `Numara ${u.unitNo}`, tint: color.quiet,
+});
+
+const LOST = { tint: color.red, icon: 'alert-circle-outline' } as const;
+const BROKEN = { tint: color.amber, icon: 'wrench-outline' } as const;
+const HERE = { tint: color.green, icon: 'check-circle-outline' } as const;
+
 function unitStatus(u: ToolUnit, meId: string): StatusLine {
+  const key = u.toolId;
   if (isLoaned(u)) {
     const left = remaining(u.dueAt);
     const late = left.urgency === 'late';
-    // Satır "yarın" ile saatin arasından bölünmesin.
-    const back = when(u.dueAt).replace(/ (?=\S+$)/, '\u00a0');
+    const mine = u.holderId === meId;
     return {
-      key: u.toolId, late, tint: URGENCY[left.urgency],
-      text: `${u.holderId === meId ? 'Sende' : u.holderName}, ${late ? left.text : `dönüş ${back}`}`,
+      key, late, tint: URGENCY[left.urgency],
+      icon: late ? 'clock-alert-outline' : mine ? 'hand-back-right-outline' : 'account-outline',
+      text: mine ? 'Sende' : u.holderName, back: late ? left.text : `dönüş ${when(u.dueAt)}`,
     };
   }
-  if (u.status === 'lost') return { key: u.toolId, text: 'Kayıp', tint: color.red };
-  if (u.status === 'broken') return { key: u.toolId, text: 'Bozuk', tint: color.amber };
-  return { key: u.toolId, text: 'Atölyede', tint: color.green };
+  if (u.status === 'lost') return { key, text: 'Kayıp', ...LOST };
+  if (u.status === 'broken') return { key, text: 'Bozuk', ...BROKEN };
+  return { key, text: 'Atölyede', ...HERE };
 }
 
-/** Birden çok olan alet: kaçı yerinde, ötekiler kimde. Aramada (everyone) kişilerin hepsi yazılır. */
-function typeStatus({ units }: ToolType, meId: string, everyone: boolean): StatusLine[] {
+/**
+ * Birden çok olan alet: total taneden kaçı yerinde, ötekiler kimde. Aramada (everyone) kişilerin
+ * hepsi yazılır. units seçili duruma uyanlarsa yalnızca onlar anlatılır.
+ */
+function typeStatus(
+  units: ToolUnit[], total: number, meId: string, everyone: boolean,
+): StatusLine[] {
   const count = (status: ToolUnit['status']) => units.filter((u) => u.status === status).length;
   const here = count('available');
   const out = loaned(units);
   const shown = everyone || out.length <= 3 ? out : out.slice(0, 2);
   const more = out.length - shown.length;
-  const lines: StatusLine[] = [
-    { key: 'here', tint: here ? color.green : color.quiet,
-      text: here === units.length ? `${here} tanesi de atölyede`
-        : here ? `${units.length} taneden ${here} tanesi atölyede`
-        : `${units.length} taneden hiçbiri atölyede değil` },
-    ...shown.map((u) => unitStatus(u, meId)),
-  ];
+  const lines: StatusLine[] = shown.map((u) => unitStatus(u, meId));
+  if (here) {
+    lines.unshift({ key: 'here', ...HERE,
+      text: here === total ? `${here} tanesi de atölyede` : `${total} taneden ${here} tanesi atölyede` });
+  } else if (units.length === total) {
+    lines.unshift({ key: 'here', tint: color.quiet, text: `${total} taneden hiçbiri atölyede değil` });
+  }
   if (more) lines.push({ key: 'more', text: `${more} tanesi daha dışarıda`, tint: color.quiet });
-  if (count('lost')) lines.push({ key: 'lost', text: `${count('lost')} tanesi kayıp`, tint: color.red });
-  if (count('broken')) lines.push({ key: 'broken', text: `${count('broken')} tanesi bozuk`, tint: color.amber });
+  if (count('lost')) lines.push({ key: 'lost', text: `${count('lost')} tanesi kayıp`, ...LOST });
+  if (count('broken')) lines.push({ key: 'broken', text: `${count('broken')} tanesi bozuk`, ...BROKEN });
   return lines;
 }
 
@@ -260,9 +311,16 @@ const styles = StyleSheet.create({
   chips: { marginHorizontal: -space.l, flexGrow: 0 },
   chipRow: { gap: space.s, paddingHorizontal: space.l },
   card: { backgroundColor: color.surface, borderRadius: radius.m, ...shadow },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.m },
+  row: {
+    flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.s, paddingRight: space.m,
+  },
+  line: { flexDirection: 'row', gap: space.xs },
+  lineIcon: { paddingTop: 2 },
+  lineText: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs },
   unit: {
-    flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 48, paddingHorizontal: space.l,
+    flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 60, paddingVertical: space.s,
+    // Küçük fotoğraf üstteki büyüğün ortasına gelsin.
+    paddingLeft: space.s + 10, paddingRight: space.m,
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line,
   },
 });
