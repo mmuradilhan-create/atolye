@@ -1,8 +1,8 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import {
-  ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, TextInput, View,
-  type StyleProp, type TextProps, type TextStyle, type ViewStyle,
+  AccessibilityInfo, ActivityIndicator, Platform, Pressable, RefreshControl, StyleSheet, Text,
+  TextInput, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle,
 } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,7 +16,8 @@ export type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 export function Icon({ name, size = 22, tint = color.ink }: {
   name: IconName; size?: number; tint?: string;
 }) {
-  return <MaterialCommunityIcons name={name} size={size} color={tint} />;
+  // Simge yanındaki yazıyı süsler; ekran okuyucu onu ayrıca okumasın.
+  return <MaterialCommunityIcons name={name} size={size} color={tint} aria-hidden />;
 }
 
 /**
@@ -222,6 +223,13 @@ export function Choice({ label, detail, selected, onPress, multiple = false }: {
   );
 }
 
+/** accessibilityLiveRegion yalnızca Android'de çalışır; iPhone'da yeni yazıyı ekran okuyucuya biz söyletiriz. */
+function useSpoken(text: string | undefined) {
+  useEffect(() => {
+    if (Platform.OS === 'ios' && text) AccessibilityInfo.announceForAccessibility(text);
+  }, [text]);
+}
+
 const NOTICE: Record<'info' | 'done' | 'error', {
   bg: string; edge: string; tint: string; icon: IconName;
 }> = {
@@ -234,6 +242,7 @@ export function Notice({ text, tone = 'info', action, onAction }: {
   text: string; tone?: 'info' | 'done' | 'error'; action?: string; onAction?: () => void;
 }) {
   const look = NOTICE[tone];
+  useSpoken(text);
   return (
     <View accessibilityLiveRegion="polite"
       style={[styles.notice, { backgroundColor: look.bg, borderColor: look.edge }]}>
@@ -264,6 +273,7 @@ export function Empty({ icon, title, text }: { icon: IconName; title: string; te
 }
 
 export function Loading({ text }: { text?: string }) {
+  useSpoken(text);
   return (
     <View style={styles.empty} accessibilityLiveRegion="polite">
       <ActivityIndicator size="large" color={color.green} accessibilityLabel={text ?? 'Yükleniyor'} />
