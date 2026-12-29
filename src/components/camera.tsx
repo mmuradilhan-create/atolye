@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { backend } from '@/lib/backend';
 import type { RawPhoto } from '@/lib/photo';
 import { SAMPLE_SHOT, samplePhoto, type SampleShot } from '@/lib/sample';
-import { color, space } from '@/theme';
+import { color, radius, space } from '@/theme';
 import { Button, Empty, Icon, Loading, Page, T } from './ui';
 
 /**
@@ -51,8 +51,8 @@ export function CameraGate({ why, children }: { why: string; children: ReactNode
       </>
     }>
       <Empty icon="camera-off" title="Kamera izni gerekiyor"
-        text={`${why} ${permission.canAskAgain ? 'Uygulama kamerayı yalnızca bu ekranda kullanır.'
-          : 'Ayarları aç, Kamera iznini ver ve buraya dön.'}`} />
+        text={permission.canAskAgain ? why
+          : `${why} Ayarları aç, Kamera iznini ver ve buraya dön.`} />
     </Page>
   );
 }
@@ -67,7 +67,7 @@ type CameraProps = {
 export function Camera(props: CameraProps) {
   if (backend.demo) return <Viewfinder {...props} />;
   return (
-    <CameraGate why="Aletleri kaydetmek için fotoğraf çekmen lazım."><Viewfinder {...props} /></CameraGate>
+    <CameraGate why="Alet alırken ve bırakırken fotoğraf çekilir."><Viewfinder {...props} /></CameraGate>
   );
 }
 
@@ -113,15 +113,19 @@ function Viewfinder({ hint, onPhoto, sample }: CameraProps) {
               <CameraView
                 ref={camera} style={StyleSheet.absoluteFill} facing="back" enableTorch={torch}
                 onCameraReady={() => setReady(true)}
-                onMountError={() => setError('Kamera açılamadı. Başka bir uygulama kullanıyor olabilir.')}
+                onMountError={() => setError('Kamera açılamadı. Kapat, sonra yeniden dene.')}
               />
             )}
           </View>
         )}
       </View>
       <View style={[styles.bottom, { paddingBottom: insets.bottom + space.l }]}>
-        <View style={styles.hint} accessibilityLiveRegion="polite">
-          <T v="strong" tint="#FFFFFF" style={{ textAlign: 'center' }}>{error ?? hint}</T>
+        <View style={[styles.hint, error !== null && styles.failed]} accessibilityLiveRegion="polite">
+          {error !== null && <Icon name="alert-circle" tint={color.red} />}
+          <T v="strong" tint={error !== null ? color.red : '#FFFFFF'} maxFontSizeMultiplier={1.6}
+            style={{ textAlign: 'center', flexShrink: 1 }}>
+            {error ?? (busy ? 'Telefonu oynatma' : hint)}
+          </T>
         </View>
         <View style={styles.controls}>
           <Side icon="close" text="Kapat" label="Kapat" onPress={() => router.back()} />
@@ -167,7 +171,8 @@ const styles = StyleSheet.create({
   area: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   bottom: { gap: space.m, paddingTop: space.m, paddingHorizontal: space.l },
   // Yazı değişince kamera görüntüsü yer değiştirmesin.
-  hint: { minHeight: 44, justifyContent: 'center' },
+  hint: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s },
+  failed: { backgroundColor: color.redTint, borderRadius: radius.m, paddingHorizontal: space.m },
   controls: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     width: '100%', maxWidth: 360, alignSelf: 'center',
