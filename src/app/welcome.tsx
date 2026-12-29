@@ -13,7 +13,7 @@ import { color, radius, space } from '@/theme';
 /** Çizimdeki aletler, numaralarının yeri ve altlarında duran örnek kayıt. */
 const TOOLS = [
   { name: 'Pense', status: 'Zeynep Kaya, 2 saat gecikti', tint: URGENCY.late, left: '9%', top: '5%' },
-  { name: 'Matkap', status: 'Ahmet Usta, dönüş 18:00', tint: color.quiet, left: '52%', top: '5%' },
+  { name: 'Matkap', status: 'Ahmet Usta, 3 saat kaldı', tint: color.quiet, left: '52%', top: '5%' },
   { name: 'Düz tornavida', status: 'Atölyede', tint: color.green, left: '7%', top: '70%' },
 ] as const;
 

@@ -11,7 +11,7 @@ import {
 } from '@/components/ui';
 import { shownName, URGENCY } from '@/components/unit-row';
 import { backend } from '@/lib/backend';
-import { remaining, when } from '@/lib/dates';
+import { remaining } from '@/lib/dates';
 import {
   countCategories, countFilters, foldText, fullName, inFilter, isLoaned, loaned, searchTypes,
   withoutSize, type Filter,
@@ -309,7 +309,7 @@ function unitStatus(u: ToolUnit, meId: string): StatusLine {
     return {
       key, late, tint: URGENCY[left.urgency],
       icon: late ? 'clock-alert-outline' : mine ? 'hand-back-right-outline' : 'account-outline',
-      text: mine ? 'Sende' : u.holderName, back: late ? left.text : `dönüş ${when(u.dueAt)}`,
+      text: mine ? 'Sende' : u.holderName, back: left.text,
     };
   }
   if (u.status === 'lost') return { key, text: 'Kayıp', ...LOST };

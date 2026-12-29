@@ -358,10 +358,10 @@ function Person({ list, nameOf, line, open: startsOpen }: PersonProps & { line: 
   const { name } = usePersonName(list[0]);
   const [expanded, setExpanded] = useState(startsOpen);
   const count = `${list.length} alet`;
-  const due = `${list.length > 1 ? 'En yakın dönüş' : 'Dönüş'} ${when(list[0].dueAt)}`;
+  const next = when(list[0].dueAt);
   return (
     <View style={line && styles.line}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${count}, ${due}`}
+      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${count}, ${list.length > 1 ? 'en yakın dönüş' : 'dönüş'} ${next}`}
         accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
         style={({ pressed }) => [styles.person, pressed && { opacity: 0.7 }]}>
         <Initial name={list[0].holderName} />
@@ -369,7 +369,12 @@ function Person({ list, nameOf, line, open: startsOpen }: PersonProps & { line: 
           <T v="strong">{name}</T>
           <View style={styles.summary}>
             <T v="small">{count}</T>
-            <T v="small" tint={URGENCY[remaining(list[0].dueAt).urgency]}>{due}</T>
+            {/* Açıkken zaman her aletin kendi satırında yazar. */}
+            {!expanded && (
+              <T v="small" tint={URGENCY[remaining(list[0].dueAt).urgency]}>
+                {list.length > 1 ? `en yakını ${next}` : next}
+              </T>
+            )}
           </View>
         </View>
         <Icon name={expanded ? 'chevron-up' : 'chevron-down'} tint={color.quiet} />
