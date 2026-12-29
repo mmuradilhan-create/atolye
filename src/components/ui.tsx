@@ -19,6 +19,12 @@ export function Icon({ name, size = 22, tint = color.ink }: {
   return <MaterialCommunityIcons name={name} size={size} color={tint} />;
 }
 
+/**
+ * Yazı telefonun ayarıyla en çok iki katına çıkar. iPhone üç buçuk katına kadar büyütüyor; o boyda
+ * altta sabit duran düğmeler ekranı doldurur, son düğmeye ulaşılamaz.
+ */
+const MAX_TEXT_SCALE = 2;
+
 const VARIANTS = {
   title: { fontSize: 24, lineHeight: 30, fontWeight: '700' },
   heading: { fontSize: 19, lineHeight: 25, fontWeight: '700' },
@@ -32,7 +38,7 @@ export function T({ v = 'body', tint = color.ink, style, ...rest }: TextProps & 
 }) {
   return (
     <Text
-      {...rest}
+      maxFontSizeMultiplier={MAX_TEXT_SCALE} {...rest}
       accessibilityRole={v === 'title' || v === 'heading' ? 'header' : rest.accessibilityRole}
       style={[VARIANTS[v], { color: tint }, style]}
     />
@@ -147,7 +153,8 @@ export function Field({
       <T v="small" tint={color.quiet}>{label}</T>
       <View style={{ justifyContent: 'center' }}>
         <TextInput
-          accessibilityLabel={label} placeholderTextColor={color.hint} {...input}
+          accessibilityLabel={label} placeholderTextColor={color.hint}
+          maxFontSizeMultiplier={MAX_TEXT_SCALE} {...input}
           secureTextEntry={secureTextEntry && !shown}
           onFocus={(e) => { setFocused(true); onFocus?.(e); }}
           onBlur={(e) => { setFocused(false); onBlur?.(e); }}
