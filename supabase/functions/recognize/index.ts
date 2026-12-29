@@ -31,7 +31,12 @@ Deno.serve(async (req) => {
     .or("status.neq.removed,finished_at.not.is.null", { referencedTable: "tools" })
     .order("name").limit(1000);
   if (types.error) throw types.error;
-  const catalog: CatalogType[] = types.data;
+  // Sınır istek sayısınadır; adları şişirilmiş liste her isteği pahalılaştırmasın. Olağan 1000 alet
+  // 40.000 karakter tutar.
+  let room = 60_000;
+  const catalog: CatalogType[] = types.data.filter((t) =>
+    (room -= `${t.name}${t.size ?? ""}${t.category}`.length + 12) > 0
+  );
 
   const answer = await ask(
     caller,

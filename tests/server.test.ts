@@ -1225,3 +1225,18 @@ test('kullanılmayan fotoğraflar listelenir, görünen hiçbir fotoğraf o list
   assert.ok((await boss.db.rpc('unused_photos')).error);
 });
 
+test('adları şişirilmiş liste isteği sınırsız büyütmez', async () => {
+  const usta = await openWorkshop(`sisiren-${run}@example.com`, `Şişiren ${run}`);
+  sql(`with ws as (select workshop_id as id from public.profiles where id = '${usta.id}'),
+    ty as (insert into public.tool_types (workshop_id, name, size, category)
+           select id, rpad(lpad(i::text, 4, '0') || ' ', 80, 'uzun ad '), rpad('ölçü', 40, 'x'), rpad('tür', 40, 'x')
+             from ws, generate_series(1, 1000) i returning id, workshop_id)
+    insert into public.tools (workshop_id, type_id, unit_no) select workshop_id, id, 1 from ty`);
+  reply = answer([{ name: 'x', size: null, category: 'Diğer', list_no: 1, sure: true, x1: 0, y1: 0, x2: 500, y2: 500 }]);
+  const { data, error } = await usta.db.functions.invoke('recognize',
+    { body: { base64: JPEG.toString('base64'), width: 1000, height: 600 } });
+  assert.equal(error, null);
+  assert.match(data.tools[0].name, /^0001 uzun ad/);
+  const sent = lastRequest.messages[0].content[1].text.length;
+  assert.ok(sent > 50_000 && sent < 62_000, String(sent));
+});
