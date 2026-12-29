@@ -33,7 +33,10 @@ const VARIANTS = {
   small: { fontSize: 14, lineHeight: 20 },
 } satisfies Record<string, TextStyle>;
 
-export function T({ v = 'body', tint = color.ink, style, ...rest }: TextProps & {
+/** "13 mm" satır sonunda ikiye bölünmesin. */
+const MEASURE = /(\d) (mm|cm|m|kg|gr?|V|Ah|W|ml|lt?|L|kum|inç|bar|ton|Nm)(?!\p{L})/gu;
+
+export function T({ v = 'body', tint = color.ink, style, children, ...rest }: TextProps & {
   v?: keyof typeof VARIANTS; tint?: string;
 }) {
   return (
@@ -41,7 +44,9 @@ export function T({ v = 'body', tint = color.ink, style, ...rest }: TextProps & 
       maxFontSizeMultiplier={MAX_TEXT_SCALE} {...rest}
       accessibilityRole={v === 'title' || v === 'heading' ? 'header' : rest.accessibilityRole}
       style={[VARIANTS[v], { color: tint }, style]}
-    />
+    >
+      {typeof children === 'string' ? children.replace(MEASURE, '$1\u00a0$2') : children}
+    </Text>
   );
 }
 
